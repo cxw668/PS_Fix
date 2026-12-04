@@ -31,6 +31,7 @@ use rayon::prelude::*;
 
 use crate::PhotocraftApp;
 use crate::gpu_canvas::GpuCanvas;
+use web_time::{Duration, Instant};
 
 /// Side of a block in document pixels: whole render tiles, and a power of two so each block's
 /// mip levels don't depend on its neighbours.
@@ -68,8 +69,8 @@ pub(crate) fn hold_redraws() -> HoldRedraws {
 /// [`HOLD`]. A replacement worker has another generation, so an edit only lands while the worker
 /// the test watched still has its blocks to draw. Returns `false` after `timeout`.
 #[cfg(test)]
-pub(crate) fn wait_for_held_redraw(app: &PhotocraftApp, doc: DocId, generation: u64, timeout: std::time::Duration) -> bool {
-    let deadline = std::time::Instant::now() + timeout;
+pub(crate) fn wait_for_held_redraw(app: &PhotocraftApp, doc: DocId, generation: u64, timeout: Duration) -> bool {
+    let deadline = Instant::now() + timeout;
     loop {
         if let Some(r) = app.redraws.get(&doc)
             && r.worker_generation == generation
@@ -77,10 +78,10 @@ pub(crate) fn wait_for_held_redraw(app: &PhotocraftApp, doc: DocId, generation: 
         {
             return true;
         }
-        if std::time::Instant::now() >= deadline {
+        if Instant::now() >= deadline {
             return false;
         }
-        std::thread::sleep(std::time::Duration::from_millis(1));
+        std::thread::sleep(Duration::from_millis(1));
     }
 }
 
@@ -579,7 +580,7 @@ fn draw(
             // This worker, identified by its own acknowledgement, reached the hold: a replacement
             // spawned after the edit starts with another one and can't satisfy the test's wait.
             reached_hold.store(true, Ordering::SeqCst);
-            std::thread::sleep(std::time::Duration::from_millis(1));
+            std::thread::sleep(Duration::from_millis(1));
         }
         if stop.load(Ordering::Relaxed) {
             return;

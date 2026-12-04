@@ -263,6 +263,7 @@ pub fn fields(app: &mut PhotocraftApp, ui: &mut egui::Ui, t: &FreeTransform) {
 #[cfg(test)]
 mod tests {
     use craft::behavior::kurbo::{Point, Rect};
+    use web_time::{Duration, Instant};
 
     use super::*;
 
@@ -313,11 +314,11 @@ mod tests {
             [Point::new(8.0, 8.0), Point::new(32.0, 8.0), Point::new(32.0, 32.0), Point::new(8.0, 32.0)]
         );
         // The live preview carves a reduced copy in the background.
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        let deadline = Instant::now() + Duration::from_secs(20);
         while app.transform_preview.as_ref().and_then(|pv| pv.content_aware.as_ref()).is_none_or(|l| l.shown.is_none()) {
-            assert!(std::time::Instant::now() < deadline, "no live preview");
+            assert!(Instant::now() < deadline, "no live preview");
             tick(&mut app, &ctx);
-            std::thread::sleep(std::time::Duration::from_millis(2));
+            std::thread::sleep(Duration::from_millis(2));
         }
         // ↩ (the options bar's commit) runs the command: one step, the new size, in place.
         crate::transform_tool::commit(&mut app);

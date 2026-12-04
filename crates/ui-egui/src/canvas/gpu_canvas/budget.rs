@@ -1,5 +1,6 @@
 use super::doc_textures::mip_count;
 use super::wgpu;
+use web_time::{Duration, Instant};
 
 /// Floor of the compositor's memory budget: enough for a viewport's pages of a dozen layers.
 pub const MIN_GPU_BUDGET: u64 = 512 << 20;
@@ -142,7 +143,7 @@ pub(super) const NVIDIA_VENDOR: u32 = 0x10de;
 /// How long `nvidia-smi` gets to answer: it runs on the UI thread while the window opens, and a
 /// driver that hangs the query must not keep PhotoCraft from starting.
 #[cfg(target_os = "linux")]
-const NVIDIA_SMI_DEADLINE: std::time::Duration = std::time::Duration::from_secs(2);
+const NVIDIA_SMI_DEADLINE: Duration = Duration::from_secs(2);
 
 /// NVIDIA's own memory size on Linux, from `nvidia-smi` (installed with the driver that put this
 /// adapter there in the first place): absent, slower than [`NVIDIA_SMI_DEADLINE`] or odd output
@@ -163,10 +164,9 @@ pub(super) fn nvidia_video_memory(vendor: u32, device: u32) -> Option<u64> {
 /// of its own (a process stuck in the driver may not die at once), so the caller waits about
 /// `deadline` at most.
 #[cfg(any(target_os = "linux", test))]
-pub(super) fn bounded_output(mut cmd: std::process::Command, deadline: std::time::Duration) -> Option<Vec<u8>> {
+pub(super) fn bounded_output(mut cmd: std::process::Command, deadline: Duration) -> Option<Vec<u8>> {
     use std::io::Read;
     use std::process::{Child, Stdio};
-    use std::time::{Duration, Instant};
     fn abandon(mut child: Child) {
         let _ = child.kill();
         let _ = std::thread::Builder::new().name("reap".into()).spawn(move || child.wait());

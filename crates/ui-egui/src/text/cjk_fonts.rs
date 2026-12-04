@@ -53,10 +53,11 @@ pub fn on_demand_fonts(ui_language: &str) -> OnDemandFonts {
 #[doc(hidden)]
 pub fn wait_for_fontconfig_cjk_scan() -> bool {
     use craft::ui::fonts::FontCandidates as _;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    use web_time::{Duration, Instant};
+    let deadline = Instant::now() + Duration::from_secs(10);
     // `pending` starts the lookup when none is running.
-    while SystemCandidates.pending() && std::time::Instant::now() < deadline {
-        std::thread::sleep(std::time::Duration::from_millis(10));
+    while SystemCandidates.pending() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
     }
     !SystemCandidates.pending()
 }

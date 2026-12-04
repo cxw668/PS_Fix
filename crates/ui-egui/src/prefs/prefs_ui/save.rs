@@ -1,6 +1,6 @@
 use photocraft_engine::link_watch::LinkWatchExt;
 use photocraft_engine::prefs::SavedPrefsExt;
-use std::time::Instant;
+use web_time::{Duration, Instant};
 
 use craft::platform::autosave::{AutosaveDoc, interval_for_minutes};
 
@@ -40,8 +40,14 @@ pub fn tick(app: &mut PhotocraftApp, ctx: &egui::Context, now: Instant) {
         gpu.set_style(style);
         app.prefs_rt.gpu_style = Some(style);
     }
+    #[cfg(not(target_arch = "wasm32"))]
     autosave(app, now);
-    if let Some(at) = [save_at, app.autosave.deadline()].into_iter().flatten().min() {
+    // The autosave timer is desktop-only; the web build has no deadline to wait for.
+    #[cfg(not(target_arch = "wasm32"))]
+    let deadline = app.autosave.deadline();
+    #[cfg(target_arch = "wasm32")]
+    let deadline: Option<Instant> = None;
+    if let Some(at) = [save_at, deadline].into_iter().flatten().min() {
         ctx.request_repaint_after(at.saturating_duration_since(now));
     }
     #[cfg(not(target_arch = "wasm32"))]
@@ -207,7 +213,7 @@ fn link_updates(app: &mut PhotocraftApp, ctx: &egui::Context) {
         app.session.start_link_scan();
     }
     let wait = if app.session.link_scan.is_some() { 100 } else { 2000 };
-    ctx.request_repaint_after(std::time::Duration::from_millis(wait));
+    ctx.request_repaint_after(Duration::from_millis(wait));
 }
 
 /// Background autosave of documents with unsaved changes every N minutes (File Handling). The
@@ -216,6 +222,7 @@ fn link_updates(app: &mut PhotocraftApp, ctx: &egui::Context) {
 ///
 /// A saved or closed document needs no `Autosave::forget` here: the timer's next `due` finds it
 /// clean or gone and lists it in `discard` (craft-platform autosave/timer.rs:124-132).
+#[cfg(not(target_arch = "wasm32"))]
 fn autosave(app: &mut PhotocraftApp, now: Instant) {
     if app.services.autosave.is_none() {
         return;
@@ -262,6 +269,11 @@ fn autosave(app: &mut PhotocraftApp, now: Instant) {
             autosave_failed(app, failed);
         }
     }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn autosave(_app: &mut PhotocraftApp, _now: Instant) {
+    // No autosave on wasm (no filesystem).
 }
 
 /// The status line of a failed autosave (`Autosave::finished`'s text); the next interval retries.
