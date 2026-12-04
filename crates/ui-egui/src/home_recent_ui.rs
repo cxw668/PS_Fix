@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use web_time::Duration;
 
 #[cfg(not(target_arch = "wasm32"))]
 use craft::ui::primitives::{LoadedPicture, ThumbJob};
@@ -21,15 +22,15 @@ use crate::PhotocraftApp;
 /// Minimum time between two live-document thumbnail compositions for the same path: composing runs on the UI
 /// thread, so an edited document's preview moves at most once per interval.
 #[cfg(all(not(target_arch = "wasm32"), not(test)))]
-const OPEN_DOC_REGEN_INTERVAL: std::time::Duration = std::time::Duration::from_millis(500);
+const OPEN_DOC_REGEN_INTERVAL: Duration = Duration::from_millis(500);
 #[cfg(all(not(target_arch = "wasm32"), test))]
-const OPEN_DOC_REGEN_INTERVAL: std::time::Duration = std::time::Duration::from_millis(50);
+const OPEN_DOC_REGEN_INTERVAL: Duration = Duration::from_millis(50);
 
 /// How long a stat of a file on disk stays valid: frames in between never touch the disk.
 #[cfg(not(test))]
-const RECHECK_INTERVAL: std::time::Duration = std::time::Duration::from_secs(3);
+const RECHECK_INTERVAL: Duration = Duration::from_secs(3);
 #[cfg(test)]
-const RECHECK_INTERVAL: std::time::Duration = std::time::Duration::from_millis(10);
+const RECHECK_INTERVAL: Duration = Duration::from_millis(10);
 
 #[cfg(not(target_arch = "wasm32"))]
 fn load_thumbnail_catching_panic(load: impl FnOnce() -> Option<ColorImage>) -> Option<ColorImage> {
@@ -97,7 +98,7 @@ impl Stamp {
 
     /// The web has no files to stat: the picture only follows its generation.
     #[cfg(target_arch = "wasm32")]
-    fn disk_revision(&mut self, _path: &str, _focus_gained: bool, _recheck: std::time::Duration) -> Revision {
+    fn disk_revision(&mut self, _path: &str, _focus_gained: bool, _recheck: Duration) -> Revision {
         Revision::of(&(self.generation, "web"))
     }
 }
@@ -107,7 +108,7 @@ impl Stamp {
 pub(crate) struct ThumbnailCache {
     stamps: HashMap<String, Stamp>,
     /// How long a stat of a file on disk stays valid (`RECHECK_INTERVAL`; a test sets its own).
-    recheck: std::time::Duration,
+    recheck: Duration,
 }
 
 impl Default for ThumbnailCache {

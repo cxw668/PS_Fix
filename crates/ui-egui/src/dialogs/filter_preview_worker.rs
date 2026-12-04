@@ -117,6 +117,7 @@ pub(crate) fn discard_closed(app: &mut crate::PhotocraftApp) {
 mod tests {
     use super::*;
     use serde_json::json;
+    use web_time::{Duration, Instant};
 
     fn key(dialog: u64, revision: u64, colors: u32) -> FilterPreviewKey {
         FilterPreviewKey {
@@ -136,13 +137,13 @@ mod tests {
     }
 
     fn finish(worker: &mut Worker) -> (FilterPreviewKey, Result<Computed, String>) {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let deadline = Instant::now() + Duration::from_secs(5);
         loop {
             if let Some(result) = worker.poll() {
                 return result;
             }
-            assert!(std::time::Instant::now() < deadline, "preview worker did not finish");
-            std::thread::sleep(std::time::Duration::from_millis(1));
+            assert!(Instant::now() < deadline, "preview worker did not finish");
+            std::thread::sleep(Duration::from_millis(1));
         }
     }
 
@@ -154,7 +155,7 @@ mod tests {
         assert!(
             worker
                 .start(key(1, 0, 8), ctx.clone(), move |_| {
-                    wait.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+                    wait.recv_timeout(Duration::from_secs(5)).unwrap();
                     Computed { result: None, ms: 0.0 }
                 })
                 .unwrap()
@@ -207,11 +208,11 @@ mod tests {
         worker
             .start(key(1, 0, 8), Default::default(), move |ctx| {
                 send_job.send(ctx.clone()).unwrap();
-                let _ = wait.recv_timeout(std::time::Duration::from_secs(5));
+                let _ = wait.recv_timeout(Duration::from_secs(5));
                 Computed { result: None, ms: 0.0 }
             })
             .unwrap();
-        let job = job.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        let job = job.recv_timeout(Duration::from_secs(5)).unwrap();
         // A drag: a new value every frame, never settled; the running preview is left to finish.
         for (i, colors) in [16, 32, 64, 128].into_iter().enumerate() {
             worker.supersede(&key(1, 0, colors), 1000.0 + i as f64 * 16.0);
@@ -234,7 +235,7 @@ mod tests {
                 Computed { result: None, ms: 0.0 }
             })
             .unwrap();
-        let job = job.recv_timeout(std::time::Duration::from_secs(5)).unwrap();
+        let job = job.recv_timeout(Duration::from_secs(5)).unwrap();
         worker.supersede(&key(1, 0, 128), 99_999.0);
         assert!(!job.cancelled());
         let _ = finish(&mut worker);

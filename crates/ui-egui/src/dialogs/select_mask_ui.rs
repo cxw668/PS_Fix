@@ -11,7 +11,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Instant;
+use web_time::{Duration, Instant};
 
 use craft::behavior::PixelSize;
 use craft::host::queue::Cancel;
@@ -479,7 +479,7 @@ fn with_engine_cancel<T: Send>(cancel: &Cancel, run: impl FnOnce(&JobCtx) -> T +
                     ctx.cancel();
                     break;
                 }
-                std::thread::sleep(std::time::Duration::from_millis(5));
+                std::thread::sleep(Duration::from_millis(5));
             }
         });
         let out = run(&ctx);
