@@ -324,9 +324,9 @@ pub(super) fn svg_source_image_in(bytes: &[u8], doc: &Document, scale: f64) -> R
 
     let fmt = doc.pixel_format();
     let profile = crate::color_cmds::document_profile(doc);
-    // An exact built-in sRGB destination needs no CMS conversion. Keep the direct render
+    // An sRGB-equivalent built-in destination needs no CMS conversion. Keep the direct render
     // path (and its depth-specific cache) without approximating custom profile equality.
-    if doc.mode == ColorMode::Rgb && profile.to_bytes().as_ref() == craft_cms::Builtin::Srgb.profile().to_bytes().as_ref() {
+    if doc.mode == ColorMode::Rgb && profile.same_colors(crate::color_cmds::builtin_profile(craft_cms::Builtin::Srgb)) {
         return svg_source_image(bytes, fmt, scale);
     }
     let mut h = blake3::Hasher::new();

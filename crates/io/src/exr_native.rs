@@ -113,7 +113,7 @@ pub(crate) fn import<R: Read + Seek>(source: R, ctl: &Interrupt<'_>) -> Result<O
         layer.locks.position = true;
     }
     document.layers.push(layer);
-    document.icc_profile = Some(craft_cms::Builtin::LinearSrgb.profile().to_bytes());
+    document.icc_profile = Some(crate::distribution_profile(&craft_cms::Builtin::LinearSrgb.profile()).into());
     let warnings = if info.all_half { vec!["16-bit float samples are stored as 32-bit float".into()] } else { Vec::new() };
     ctl.progress(1.0);
     Ok(Some(ImportResult { document, warnings, source_read_only: false, preview_only: false }))

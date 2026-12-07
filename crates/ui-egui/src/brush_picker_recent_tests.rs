@@ -1,5 +1,5 @@
 //! #11884: the Brush Preset picker's row of recently used brushes under the search field. The framework picker draws
-//! the row and its gear box; PhotoCraft notes the current preset once per frame, wherever it was chosen, and remembers
+//! the row and its gear box; Image Studio notes the current preset once per frame, wherever it was chosen, and remembers
 //! Show Recent Brushes with the picker's other view settings.
 
 use crate::app::framework::BuildApp as _;

@@ -25,6 +25,46 @@ use serde_json::{Value, json};
 use crate::commands::CommandSpec;
 use crate::{EngineError, Result, Session};
 
+fn distribution_metadata(profile: &Profile) -> Profile {
+    let mut profile = profile.clone();
+    if !profile.description.contains("PhotoCraft") && !profile.copyright.contains("photocraft-cms") {
+        return profile;
+    }
+    profile.description = profile.description.replace("PhotoCraft", "Image Studio");
+    profile.copyright = profile.copyright.replace("photocraft-cms", "image-studio");
+    profile.with_encoded_bytes()
+}
+
+pub(crate) fn builtin_profile(builtin: Builtin) -> &'static Profile {
+    static PROFILES: std::sync::OnceLock<[Profile; 13]> = std::sync::OnceLock::new();
+    &PROFILES.get_or_init(|| Builtin::ALL.map(|builtin| distribution_metadata(builtin.profile())))[builtin as usize]
+}
+
+pub(crate) fn linear_gray_profile() -> &'static Profile {
+    static PROFILE: std::sync::OnceLock<Profile> = std::sync::OnceLock::new();
+    PROFILE.get_or_init(|| distribution_metadata(craft_cms::builtin::linear_gray()))
+}
+
+#[cfg(test)]
+mod distribution_tests {
+    use super::*;
+
+    #[test]
+    fn bundled_profiles_have_neutral_metadata_and_unchanged_colours() {
+        for builtin in Builtin::ALL {
+            let original = builtin.profile();
+            let distributed = builtin_profile(builtin);
+            assert!(distributed.same_colors(original), "{}", builtin.id());
+            assert!(!distributed.description.contains("PhotoCraft"), "{}", builtin.id());
+            assert!(!distributed.copyright.contains("photocraft-cms"), "{}", builtin.id());
+        }
+        let distributed = linear_gray_profile();
+        assert!(distributed.same_colors(craft_cms::builtin::linear_gray()));
+        assert!(!distributed.description.contains("PhotoCraft"));
+        assert!(!distributed.copyright.contains("photocraft-cms"));
+    }
+}
+
 #[cfg(test)]
 mod convert_profile_fogra39_tests;
 #[cfg(test)]
@@ -57,7 +97,7 @@ impl Default for ProofSetup {
         static COATED_CMYK: std::sync::OnceLock<Arc<Profile>> = std::sync::OnceLock::new();
         ProofSetup {
             name: "working-cmyk".into(),
-            profile: Arc::clone(COATED_CMYK.get_or_init(|| Arc::new(Builtin::CoatedCmyk.profile().clone()))),
+            profile: Arc::clone(COATED_CMYK.get_or_init(|| Arc::new(builtin_profile(Builtin::CoatedCmyk).clone()))),
             intent: Intent::RelativeColorimetric,
             bpc: true,
             simulate_paper: false,
@@ -173,7 +213,7 @@ impl Default for ColorSettings {
             blend_text_gamma_on: true,
             spot_dot_gain: photocraft_compose::multichannel::SPOT_DOT_GAIN,
             monitor_profile: "auto".into(),
-            // PhotoCraft's defaults match none of the named setups.
+            // Image Studio's defaults match none of the named setups.
             preset: CUSTOM_SETTINGS.into(),
         }
     }
@@ -205,7 +245,7 @@ const MONITOR_COLOR: &str = "Monitor Color";
 /// The RGB entry of "Monitor Color": the monitor profile (see [`ColorState::monitor_rgb_for`]).
 const MONITOR_RGB: &str = "monitor";
 
-/// What one named setup sets. Spaces PhotoCraft doesn't ship stand in for the closest built-in:
+/// What one named setup sets. Spaces Image Studio doesn't ship stand in for the closest built-in:
 /// the wide-gamut RGB is `adobe-rgb-compat`; Coated FOGRA39 is `coated-fogra39`, every other
 /// press (SWOP, Japan Color, Japan Web Coated (Ad), US Newsprint) the generic `coated-cmyk`
 /// (#3499); Dot Gain 15 % and 25 % gray the Dot Gain 20 %-compatible gray. Spot dot gains are exact.
@@ -448,7 +488,7 @@ impl ColorState {
         let description = display.and_then(|d| d.icc.as_deref()).and_then(|b| Profile::parse(b).ok()).map(|p| p.description);
         description
             .and_then(|n| Builtin::from_profile_name(&n))
-            .filter(|b| b.profile().color_space == ColorSpace::Rgb)
+            .filter(|b| builtin_profile(*b).color_space == ColorSpace::Rgb)
             .unwrap_or(Builtin::Srgb)
             .id()
             .to_string()
@@ -496,9 +536,12 @@ impl ColorState {
             ColorSpace::Gray => {
                 let p = self.document_profile(doc);
                 // sGray is a TRC profile, so its RGB view always exists; sRGB is the last resort.
-                p.gray_as_rgb().or_else(|| Builtin::SGray.profile().gray_as_rgb()).map(Arc::new).unwrap_or_else(|| Arc::new(Builtin::Srgb.profile().clone()))
+                p.gray_as_rgb()
+                    .or_else(|| builtin_profile(Builtin::SGray).gray_as_rgb())
+                    .map(Arc::new)
+                    .unwrap_or_else(|| Arc::new(builtin_profile(Builtin::Srgb).clone()))
             }
-            _ => Arc::new(Builtin::Srgb.profile().clone()),
+            _ => Arc::new(builtin_profile(Builtin::Srgb).clone()),
         }
     }
 
@@ -533,7 +576,7 @@ impl ColorState {
             && doc.icc_profile.is_none()
             && doc.metadata.exif.as_deref().and_then(|e| photocraft_codecs::exif_color_space(e)) == Some(photocraft_codecs::EXIF_COLOR_SPACE_SRGB);
         if exif_srgb {
-            doc.icc_profile = Some(Builtin::Srgb.profile().to_bytes());
+            doc.icc_profile = Some(builtin_profile(Builtin::Srgb).to_bytes());
         }
         let report = self.apply_open_policy(doc, space);
         if exif_srgb { merge(report, json!({"exif": true})) } else { report }
@@ -811,7 +854,7 @@ fn space_mode(cs: ColorSpace) -> Option<ColorMode> {
 
 /// Working (default) profile of a mode.
 pub fn working_profile(mode: ColorMode) -> Arc<Profile> {
-    Arc::new(craft_cms::builtin::default_for(mode_space(mode)).unwrap_or(Builtin::Srgb.profile()).clone())
+    Arc::new(distribution_metadata(craft_cms::builtin::default_for(mode_space(mode)).unwrap_or_else(|| builtin_profile(Builtin::Srgb))))
 }
 
 /// Resolve an export copy's working profile under the session's existing profile-read gate.
@@ -926,7 +969,7 @@ pub fn swatch_sgray(s: &Session, c: [f32; 4]) -> Option<[f32; 4]> {
 /// equal R, G and B; None when the conversion fails.
 fn swatch_to_gray(target: Builtin, c: [f32; 4]) -> Option<[f32; 4]> {
     let opts = craft_cms::TransformOptions { intent: Intent::RelativeColorimetric, bpc: true, ..Default::default() };
-    let t = craft_cms::cached(&working_profile(ColorMode::Rgb), &Arc::new(target.profile().clone()), opts).ok()?;
+    let t = craft_cms::cached(&working_profile(ColorMode::Rgb), &Arc::new(builtin_profile(target).clone()), opts).ok()?;
     let mut out = [0.0f32; 16];
     t.eval(&[c[0], c[1], c[2]], &mut out).ok()?;
     let g = out[0];
@@ -952,9 +995,12 @@ pub fn composite_profile(doc: &Document) -> Arc<Profile> {
         ColorSpace::Gray => {
             let p = document_profile(doc);
             // sGray is a TRC profile, so its RGB view always exists; sRGB is the last resort.
-            p.gray_as_rgb().or_else(|| Builtin::SGray.profile().gray_as_rgb()).map(Arc::new).unwrap_or_else(|| Arc::new(Builtin::Srgb.profile().clone()))
+            p.gray_as_rgb()
+                .or_else(|| builtin_profile(Builtin::SGray).gray_as_rgb())
+                .map(Arc::new)
+                .unwrap_or_else(|| Arc::new(builtin_profile(Builtin::Srgb).clone()))
         }
-        _ => Arc::new(Builtin::Srgb.profile().clone()),
+        _ => Arc::new(builtin_profile(Builtin::Srgb).clone()),
     }
 }
 
@@ -973,7 +1019,7 @@ pub fn resolve_profile(spec: &str, doc: Option<&Document>, mode: Option<ColorMod
         _ => {}
     }
     if let Some(b) = Builtin::from_id(spec) {
-        return Ok(Arc::new(b.profile().clone()));
+        return Ok(Arc::new(builtin_profile(b).clone()));
     }
     let lower = spec.to_ascii_lowercase();
     if lower.ends_with(".icc") || lower.ends_with(".icm") || spec.contains('/') || spec.contains('\\') {
@@ -1275,7 +1321,7 @@ fn ink_duotone(doc: &mut Document) {
         }
     });
     doc.mode = ColorMode::Rgb;
-    doc.icc_profile = Some(Builtin::Srgb.profile().to_bytes());
+    doc.icc_profile = Some(builtin_profile(Builtin::Srgb).to_bytes());
 }
 
 /// The RGB surface of a gray surface's ink colours (same depth and alpha), one parallel pass
@@ -1583,8 +1629,10 @@ fn convert_to_profile(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn profile_info(s: &mut Session, p: &Value) -> Result<Value> {
-    let builtins: Vec<Value> =
-        Builtin::ALL.iter().map(|b| json!({ "id": b.id(), "description": b.description(), "colorSpace": format!("{:?}", b.profile().color_space) })).collect();
+    let builtins: Vec<Value> = Builtin::ALL
+        .iter()
+        .map(|b| json!({ "id": b.id(), "description": builtin_profile(*b).description, "colorSpace": format!("{:?}", builtin_profile(*b).color_space) }))
+        .collect();
     let doc = s.active().map(|d| d.doc.clone());
     let info = match p.get("profile").and_then(Value::as_str) {
         Some(spec) => {
@@ -1973,7 +2021,7 @@ mod tests {
             s.execute("image.mode.cmyk", json!({})).unwrap();
             let d = doc(&s);
             assert_eq!(d.mode, ColorMode::Cmyk);
-            assert_eq!(d.icc_profile.as_deref(), Some(&*Builtin::CoatedCmyk.profile().to_bytes()), "tagged with the destination");
+            assert_eq!(d.icc_profile.as_deref(), Some(&*builtin_profile(Builtin::CoatedCmyk).to_bytes()), "tagged with the destination");
             let l = &d.layers[1];
             assert_eq!(l.surface().unwrap().format().mode, ColorMode::Cmyk);
             assert_eq!(l.mask.as_ref().unwrap().surface.format().mode, ColorMode::Grayscale, "masks untouched");
@@ -2262,13 +2310,13 @@ mod settings_tests {
         // Nor does the same space in other bytes: sRGB as Photoshop embeds it (v2, 1024-entry
         // tables) is the working sRGB, even under Convert, and the file keeps its own profile.
         s.execute("edit.colorSettings", json!({"policyRgb": "convert"})).unwrap();
-        let mut v2 = Builtin::Srgb.profile().clone();
+        let mut v2 = builtin_profile(Builtin::Srgb).clone();
         let trc = v2.trc.clone().unwrap();
         let table = |c: &craft_cms::Curve| craft_cms::Curve::Table((0..1024).map(|i| c.eval64(f64::from(i) / 1023.0) as f32).collect());
         v2.trc = Some([table(&trc[0]), table(&trc[1]), table(&trc[2])]);
         v2.version = (2, 0x10);
         let bytes = v2.with_encoded_bytes().to_bytes();
-        assert_ne!(bytes, Builtin::Srgb.profile().to_bytes());
+        assert_ne!(bytes, builtin_profile(Builtin::Srgb).to_bytes());
         let mut d = tagged("srgb");
         d.icc_profile = Some(bytes.clone());
         let (_, r) = s.open_document(d, None);

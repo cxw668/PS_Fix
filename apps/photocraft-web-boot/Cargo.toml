@@ -1,6 +1,6 @@
 [package]
 name = "photocraft-web-boot"
-description = "Starts Photocraft in the browser from compressed parts of its WebAssembly"
+description = "Starts Image Studio in the browser from compressed parts of its WebAssembly"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -10,7 +10,7 @@ publish = false
 workspace = true
 
 [[bin]]
-name = "photocraft-web-boot"
+name = "image-studio-web-boot"
 path = "src/main.rs"
 
 [dependencies]

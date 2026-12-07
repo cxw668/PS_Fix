@@ -1411,7 +1411,7 @@ fn embed_color_profile_tags_an_untagged_document_srgb() {
     for (format, ext) in [("jpeg", "jpg"), ("png24", "png")] {
         let on = format!("{dir}/on.{ext}");
         s.execute("file.export.saveForWebLegacy", json!({"format": format, "embedIcc": true, "path": on})).unwrap();
-        assert_eq!(profile(&on).as_deref(), Some(craft_cms::Builtin::Srgb.description()), "{format}");
+        assert_eq!(profile(&on).as_deref(), Some(crate::color_cmds::builtin_profile(craft_cms::Builtin::Srgb).description.as_str()), "{format}");
         let off = format!("{dir}/off.{ext}");
         s.execute("file.export.saveForWebLegacy", json!({"format": format, "embedIcc": false, "path": off})).unwrap();
         assert_eq!(profile(&off), None, "{format}");
@@ -1650,7 +1650,7 @@ fn save_for_web_embeds_the_working_rgb_only_when_preserving_document_colours() {
     s.execute("file.export.saveForWebLegacy", json!({"format": "png24", "convertToSrgb": true, "embedIcc": true, "path": converted})).unwrap();
     assert_eq!(
         decode(&converted).icc.as_deref(),
-        Some(craft_cms::Builtin::Srgb.profile().to_bytes().as_slice()),
+        Some(crate::color_cmds::builtin_profile(craft_cms::Builtin::Srgb).to_bytes().as_slice()),
         "an explicit web conversion keeps its sRGB destination tag"
     );
     assert_eq!(s.active().unwrap().doc.icc_profile, original.icc_profile);
