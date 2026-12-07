@@ -143,9 +143,6 @@ fn invoke_early_commands(app: &mut PhotocraftApp, ctx: &egui::Context, id: &str,
     if id == crate::panels::QUICK_MASK {
         return Some(crate::panels::run_quick_mask(app, params.clone()));
     }
-    if id == "help.checkForUpdates" {
-        return Some(crate::updates_ui::check(app, ctx, params.clone()));
-    }
     // Layer › Copy CSS: the engine writes the CSS, the clipboard is the shell's (#9372).
     if id == photocraft_engine::layer_css_cmds::ID {
         return Some(app.run(id, params.clone()).inspect(|r| {
@@ -186,7 +183,7 @@ fn invoke_early_commands(app: &mut PhotocraftApp, ctx: &egui::Context, id: &str,
     if let Some(result) = crate::panel_docking::command(app, id, params) {
         return Some(result);
     }
-    // Help › Discord, website, GitHub, Report an Issue.
+    // Optional external-link commands supplied by the distribution.
     if let Some(url) = crate::links::url_for(id) {
         return Some(Ok(crate::links::open(app, ctx, url)));
     }

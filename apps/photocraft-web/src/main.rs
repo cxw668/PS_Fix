@@ -1,4 +1,4 @@
-//! PhotoCraft in the browser.
+//! Image Studio in the browser.
 //!
 //! Runs the same [`photocraft_ui_egui::PhotocraftApp`] as the desktop app through eframe's web
 //! runner (wgpu: WebGPU where available, WebGL2 otherwise). Build with `trunk build --release`
@@ -37,7 +37,7 @@ fn main() {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() {
-    eprintln!("photocraft-web only runs in the browser: build it with `trunk build --release` in apps/photocraft-web");
+    eprintln!("image-studio-web only runs in the browser: build it with `trunk build --release` in apps/photocraft-web");
 }
 
 #[cfg(test)]
@@ -48,9 +48,9 @@ mod tests {
     #[test]
     fn loading_page_offers_a_reload_when_startup_stalls() {
         let html = include_str!("../index.html");
-        let (_, hint) = html.split_once("<p id=\"photocraft_stalled\">").expect("stalled-startup hint in the loading element");
+        let (_, hint) = html.split_once("<p id=\"image_studio_stalled\">").expect("stalled-startup hint in the loading element");
         assert!(hint.contains("failed to") && hint.contains("<a href=\"\">Reload</a>"), "{hint}");
-        assert!(html.contains("animation: photocraft-stalled"), "the hint appears after a delay");
+        assert!(html.contains("animation: image-studio-stalled"), "the hint appears after a delay");
         assert!(!html.contains("<script"), "trunk injects the generated loader; the page has no script of its own");
     }
 
@@ -60,14 +60,14 @@ mod tests {
     #[test]
     fn the_page_holds_a_hidden_stopped_message_with_a_reload_link() {
         let html = include_str!("../index.html");
-        let (_, element) = html.split_once("<div id=\"photocraft_stopped\"").expect("a stopped-message element");
+        let (_, element) = html.split_once("<div id=\"image_studio_stopped\"").expect("a stopped-message element");
         let (element, _) = element.split_once("</div>").expect("the element is closed");
         assert!(element.trim_start().starts_with("hidden"), "hidden until a trap: {element}");
         assert!(element.contains("role=\"alert\""), "{element}");
         assert!(element.contains("<a href=\"\">Reload</a>"), "{element}");
         assert!(element.contains("can't be recovered"), "says what is lost: {element}");
-        assert!(element.contains("id=\"photocraft_stopped_detail\""), "a line for the cause: {element}");
-        assert!(html.contains("#photocraft_stopped[hidden]"), "display: flex must not defeat the hidden attribute");
+        assert!(element.contains("id=\"image_studio_stopped_detail\""), "a line for the cause: {element}");
+        assert!(html.contains("#image_studio_stopped[hidden]"), "display: flex must not defeat the hidden attribute");
         assert!(html.contains("pointer-events: auto"), "the link works over the canvas");
         assert!(!html.contains("<script"), "still no script of its own");
     }

@@ -84,7 +84,7 @@ fn ignore_sidecar_choice_skips_open_routes_but_keeps_explicit_file_import() {
     assert_eq!(st.saved_revision, st.revision);
 
     // Explicit Done is still a user-requested sidecar write in the legacy modes, but Ignore blocks it
-    // before checking whether an adjacent file belongs to PhotoCraft.
+    // before checking whether an adjacent file belongs to Image Studio.
     app.run("prefs.set", json!({"path": "rawDefaults.openInCameraRaw", "value": true})).unwrap();
     let fourth_path = dir.join("IMG_0103.cr2").to_string_lossy().into_owned();
     std::fs::write(&fourth_path, &dng).unwrap();

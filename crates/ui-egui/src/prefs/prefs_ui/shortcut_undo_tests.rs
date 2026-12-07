@@ -1,6 +1,6 @@
 //! #14314: Edit › Keyboard Shortcuts has one Undo button. It steps the last committed key change back, then reads
 //! Redo and steps it forward again. How the button follows recording and conflicts is craft-menu's own (its
-//! `undo_toggle` trials); this drives PhotoCraft's dialog through it.
+//! `undo_toggle` trials); this drives Image Studio's dialog through it.
 
 use craft::keymap::{Binding, CommandRef};
 use egui::accesskit::Role;

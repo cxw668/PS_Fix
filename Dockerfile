@@ -6,7 +6,7 @@
 # (dtolnay/rust-toolchain@stable), not a pinned version. This default is the stable release CI
 # used when it was last bumped; raise it when CI's stable moves on. It must stay >= the
 # workspace `rust-version` in Cargo.toml.
-ARG RUST_VERSION=1.99
+ARG RUST_VERSION=1.100
 ARG NGINX_VERSION=1.28-alpine
 
 FROM rust:${RUST_VERSION}-slim-bookworm AS builder
@@ -25,8 +25,8 @@ RUN set -eu; \
     asset="trunk-${arch}-unknown-linux-musl.tar.gz"; \
     url="https://github.com/trunk-rs/trunk/releases/download/v${TRUNK_VERSION}"; \
     cd /tmp; \
-    curl --proto '=https' -fsSL --retry 3 -A Photocraft-dev "$url/$asset" -o "$asset"; \
-    curl --proto '=https' -fsSL --retry 3 -A Photocraft-dev "$url/$asset.sha256" -o "$asset.sha256"; \
+    curl --proto '=https' -fsSL --retry 3 -A Image-Studio-build "$url/$asset" -o "$asset"; \
+    curl --proto '=https' -fsSL --retry 3 -A Image-Studio-build "$url/$asset.sha256" -o "$asset.sha256"; \
     printf '%s  %s\n' "$(cat "$asset.sha256")" "$asset" | sha256sum -c -; \
     tar -xzf "$asset" -C /usr/local/bin trunk; \
     rm "$asset" "$asset.sha256"; \
@@ -39,7 +39,7 @@ COPY craft-i18n.rev ./
 RUN set -eu; \
     rev="$(tr -d '[:space:]' < craft-i18n.rev)"; \
     mkdir -p /opt/craft-i18n; \
-    curl --proto '=https' -fsSL --retry 3 -A Photocraft-dev "https://codeload.github.com/storytold/craft-i18n/tar.gz/$rev" \
+    curl --proto '=https' -fsSL --retry 3 -A Image-Studio-build "https://codeload.github.com/storytold/craft-i18n/tar.gz/$rev" \
         | tar -xz --strip-components=1 -C /opt/craft-i18n; \
     test -d /opt/craft-i18n/locales
 ENV CRAFT_I18N_DIR=/opt/craft-i18n CRAFT_I18N_REQUIRED=1

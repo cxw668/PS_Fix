@@ -1225,9 +1225,9 @@ fn plan_depth_crossing(doc: &Document, current: SampleType, depth: SampleType) -
             if to_linear {
                 match own {
                     Some(ref p) if is_linear(p) => (DepthTone::None, None),
-                    None => (DepthTone::DefaultTransfer(default_transfer), Some(Builtin::LinearSrgb.profile().to_bytes())),
-                    Some(ref p) if p.same_colors(Builtin::Srgb.profile()) => {
-                        (DepthTone::DefaultTransfer(default_transfer), Some(Builtin::LinearSrgb.profile().to_bytes()))
+                    None => (DepthTone::DefaultTransfer(default_transfer), Some(crate::color_cmds::builtin_profile(Builtin::LinearSrgb).to_bytes())),
+                    Some(ref p) if p.same_colors(crate::color_cmds::builtin_profile(Builtin::Srgb)) => {
+                        (DepthTone::DefaultTransfer(default_transfer), Some(crate::color_cmds::builtin_profile(Builtin::LinearSrgb).to_bytes()))
                     }
                     Some(ref p) if p.is_matrix_shaper() => {
                         let mut q = p.clone();
@@ -1243,7 +1243,7 @@ fn plan_depth_crossing(doc: &Document, current: SampleType, depth: SampleType) -
                         (tone, Some(q.to_bytes()))
                     }
                     Some(ref p) => {
-                        let dst = Builtin::LinearSrgb.profile();
+                        let dst = crate::color_cmds::builtin_profile(Builtin::LinearSrgb);
                         let tone = Transform::new(p, dst, Intent::RelativeColorimetric, false)
                             .map(|t| DepthTone::Transform(Box::new(t)))
                             .unwrap_or(DepthTone::DefaultTransfer(default_transfer));
@@ -1253,16 +1253,16 @@ fn plan_depth_crossing(doc: &Document, current: SampleType, depth: SampleType) -
             } else {
                 match own {
                     None => (DepthTone::DefaultTransfer(default_transfer), None),
-                    Some(ref p) if p.same_colors(Builtin::LinearSrgb.profile()) => {
-                        (DepthTone::DefaultTransfer(default_transfer), Some(Builtin::Srgb.profile().to_bytes()))
+                    Some(ref p) if p.same_colors(crate::color_cmds::builtin_profile(Builtin::LinearSrgb)) => {
+                        (DepthTone::DefaultTransfer(default_transfer), Some(crate::color_cmds::builtin_profile(Builtin::Srgb).to_bytes()))
                     }
                     Some(ref p) if is_linear(p) => {
                         let c = craft_cms::curve::srgb_trc();
                         let mut q = p.clone();
                         q.trc = Some([c.clone(), c.clone(), c]);
                         let base = p.description.strip_suffix(" (Linear)").unwrap_or(&p.description);
-                        let bytes = if q.same_colors(Builtin::DisplayP3.profile()) {
-                            Builtin::DisplayP3.profile().to_bytes()
+                        let bytes = if q.same_colors(crate::color_cmds::builtin_profile(Builtin::DisplayP3)) {
+                            crate::color_cmds::builtin_profile(Builtin::DisplayP3).to_bytes()
                         } else {
                             q.description = format!("{base} (sRGB-encoded)");
                             q.with_encoded_bytes().to_bytes()
@@ -1287,14 +1287,16 @@ fn plan_depth_crossing(doc: &Document, current: SampleType, depth: SampleType) -
                             Some(c) => DepthTone::DecodeCurve(c.clone()),
                             None => DepthTone::DefaultTransfer(default_transfer),
                         };
-                        (tone, Some(craft_cms::builtin::linear_gray().to_bytes()))
+                        (tone, Some(crate::color_cmds::linear_gray_profile().to_bytes()))
                     }
-                    None => (DepthTone::DefaultTransfer(default_transfer), Some(craft_cms::builtin::linear_gray().to_bytes())),
+                    None => (DepthTone::DefaultTransfer(default_transfer), Some(crate::color_cmds::linear_gray_profile().to_bytes())),
                 }
             } else {
                 match own {
                     None => (DepthTone::DefaultTransfer(default_transfer), None),
-                    Some(ref p) if is_linear(p) => (DepthTone::DefaultTransfer(default_transfer), Some(Builtin::DotGain20Compat.profile().to_bytes())),
+                    Some(ref p) if is_linear(p) => {
+                        (DepthTone::DefaultTransfer(default_transfer), Some(crate::color_cmds::builtin_profile(Builtin::DotGain20Compat).to_bytes()))
+                    }
                     Some(_) => (DepthTone::DefaultTransfer(default_transfer), None),
                 }
             }

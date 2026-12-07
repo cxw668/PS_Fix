@@ -454,14 +454,14 @@ fn the_plates_are_described_in_xmp_with_their_ink_colour_and_solidity() {
     assert!(has(pdf, "/Type /Catalog /Pages 2 0 R /Metadata "), "the catalog points at the metadata stream");
     assert!(has(pdf, "/Type /Metadata /Subtype /XML /Length "), "an unfiltered XMP stream");
     let xmp = xmp_of(pdf);
-    assert!(xmp.contains("xmlns:pcsp=\"http://ns.getartcraft.com/photocraft/spot-plates/1.0/\""), "{xmp}");
+    assert!(xmp.contains("xmlns:issp=\"urn:image-studio:spot-plates:1.0\""), "{xmp}");
     let lab = photocraft_color::convert::srgb_to_lab([0.2, 0.3, 0.4]);
     let want = format!(
-        "<rdf:li rdf:parseType=\"Resource\">\n      <pcsp:index>0</pcsp:index>\n      <pcsp:name>Black (Ink) #1/ü &amp; &lt;x&gt;</pcsp:name>\n      <pcsp:labL>{:.2}</pcsp:labL>\n      <pcsp:labA>{:.2}</pcsp:labA>\n      <pcsp:labB>{:.2}</pcsp:labB>\n      <pcsp:srgb>#334D66</pcsp:srgb>\n      <pcsp:solidity>35</pcsp:solidity>\n     </rdf:li>",
+        "<rdf:li rdf:parseType=\"Resource\">\n      <issp:index>0</issp:index>\n      <issp:name>Black (Ink) #1/ü &amp; &lt;x&gt;</issp:name>\n      <issp:labL>{:.2}</issp:labL>\n      <issp:labA>{:.2}</issp:labA>\n      <issp:labB>{:.2}</issp:labB>\n      <issp:srgb>#334D66</issp:srgb>\n      <issp:solidity>35</issp:solidity>\n     </rdf:li>",
         lab[0], lab[1], lab[2]
     );
     assert!(xmp.contains(&want), "first plate:\n{xmp}");
-    assert!(xmp.contains("<pcsp:index>1</pcsp:index>\n      <pcsp:name>Underbase White</pcsp:name>\n      <pcsp:labL>100.00</pcsp:labL>\n      <pcsp:labA>0.00</pcsp:labA>\n      <pcsp:labB>0.00</pcsp:labB>\n      <pcsp:srgb>#FFFFFF</pcsp:srgb>\n      <pcsp:solidity>0</pcsp:solidity>"), "second plate:\n{xmp}");
+    assert!(xmp.contains("<issp:index>1</issp:index>\n      <issp:name>Underbase White</issp:name>\n      <issp:labL>100.00</issp:labL>\n      <issp:labA>0.00</issp:labA>\n      <issp:labB>0.00</issp:labB>\n      <issp:srgb>#FFFFFF</issp:srgb>\n      <issp:solidity>0</issp:solidity>"), "second plate:\n{xmp}");
     // The order is the plates' paint order, which is the Separation names' order in the page.
     let pos = |needle: &str| pdf.windows(needle.len()).position(|w| w == needle.as_bytes()).expect(needle);
     assert!(pos("/Separation /Black#20#28Ink") < pos("/Separation /Underbase#20White"));
@@ -480,16 +480,16 @@ fn the_plate_description_joins_the_documents_own_packet() {
     let out = crate::export(&d, "out.pdf", &crate::ExportOptions::default()).unwrap();
     let xmp = xmp_of(&out.bytes);
     assert_eq!(xmp.matches("<?xpacket begin").count(), 1, "one packet, not two");
-    assert!(xmp.contains("<dc:title>Job 1</dc:title>") && xmp.contains("<pcsp:name>Varnish</pcsp:name>"), "{xmp}");
-    assert!(xmp.find("<dc:title>").unwrap() < xmp.find("<pcsp:plates>").unwrap() && xmp.find("<pcsp:plates>").unwrap() < xmp.rfind("</rdf:RDF>").unwrap());
+    assert!(xmp.contains("<dc:title>Job 1</dc:title>") && xmp.contains("<issp:name>Varnish</issp:name>"), "{xmp}");
+    assert!(xmp.find("<dc:title>").unwrap() < xmp.find("<issp:plates>").unwrap() && xmp.find("<issp:plates>").unwrap() < xmp.rfind("</rdf:RDF>").unwrap());
     // A save that embeds no metadata drops the document's packet but still describes the plates.
     let none = crate::export(&d, "out.pdf", &crate::ExportOptions { xmp: crate::XmpEmbed::None, ..Default::default() }).unwrap();
     let xmp = xmp_of(&none.bytes);
-    assert!(!xmp.contains("dc:title") && xmp.contains("<pcsp:name>Varnish</pcsp:name>"), "{xmp}");
+    assert!(!xmp.contains("dc:title") && xmp.contains("<issp:name>Varnish</issp:name>"), "{xmp}");
     // Without plates the document's packet travels as it is, and a document without one has no stream.
     d.channels.clear();
     let plain = crate::export(&d, "out.pdf", &crate::ExportOptions::default()).unwrap();
-    assert!(has(&plain.bytes, "<dc:title>Job 1</dc:title>") && !has(&plain.bytes, "pcsp:"), "the document packet alone");
+    assert!(has(&plain.bytes, "<dc:title>Job 1</dc:title>") && !has(&plain.bytes, "issp:"), "the document packet alone");
     d.metadata.xmp = None;
     let bare = export(&d, true, &Interrupt::NONE).unwrap();
     assert!(!has(&bare.bytes, "/Metadata") && !has(&bare.bytes, "<?xpacket"), "no metadata stream");
@@ -503,7 +503,7 @@ fn the_plate_description_joins_the_rdf_element_however_the_packet_spells_it() {
     d.channels.push(spot("Varnish", photocraft_color::Color::rgb(0.9, 0.9, 0.6), &[1.0; 8]));
     // The packet must parse as namespaced XML with the plates a description inside its RDF element.
     let plates_in_rdf = |xmp: &str| {
-        let canon = craft_xml::Canonical::new(&[("rdf", RDF), ("pcsp", crate::pdf::SPOT_PLATES_NS)]);
+        let canon = craft_xml::Canonical::new(&[("rdf", RDF), ("issp", crate::pdf::SPOT_PLATES_NS)]);
         let tree = craft_xml::Options::canonical(&canon).parse(xmp.trim_start_matches('\u{feff}').as_bytes()).unwrap_or_else(|e| panic!("{e}: {xmp}"));
         fn child_els(el: &craft_xml::El) -> impl Iterator<Item = &craft_xml::El> {
             el.children.iter().filter_map(|n| match n {
@@ -514,13 +514,13 @@ fn the_plate_description_joins_the_rdf_element_however_the_packet_spells_it() {
         let mut stack = vec![&tree];
         let mut found = false;
         while let Some(el) = stack.pop() {
-            if el.name == "rdf:RDF" && child_els(el).any(|d| d.name == "rdf:Description" && child_els(d).any(|p| p.name == "pcsp:plates")) {
+            if el.name == "rdf:RDF" && child_els(el).any(|d| d.name == "rdf:Description" && child_els(d).any(|p| p.name == "issp:plates")) {
                 found = true;
                 break;
             }
             stack.extend(child_els(el));
         }
-        assert!(found, "no rdf:RDF/rdf:Description/pcsp:plates: {xmp}");
+        assert!(found, "no rdf:RDF/rdf:Description/issp:plates: {xmp}");
         assert_eq!(xmp.matches("<?xpacket begin").count(), 1, "one packet, not two: {xmp}");
     };
     let head = "<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n";
@@ -539,7 +539,7 @@ fn the_plate_description_joins_the_rdf_element_however_the_packet_spells_it() {
         let xmp = xmp_of(&out.bytes);
         plates_in_rdf(&xmp);
         assert_eq!(xmp.contains("<dc:title>Job 2</dc:title>"), what != "self-closing", "{what}: {xmp}");
-        assert!(xmp.contains("<pcsp:name>Varnish</pcsp:name>"), "{what}: {xmp}");
+        assert!(xmp.contains("<issp:name>Varnish</issp:name>"), "{what}: {xmp}");
     }
     // A packet with no RDF element, or that is not XML, is kept as it is: the plates go undescribed
     // rather than the document's metadata lost.
@@ -573,6 +573,8 @@ fn unicode_text_over_a_photo_extracts_through_a_pdf_reader() {
     assert!(has(&pdf, "/Subtype /Image"));
     assert!(has(&pdf, "/Subtype /Type3"));
     assert!(has(&pdf, "/ToUnicode"));
+    assert!(has(&pdf, "/ImageStudioGlyphs"));
+    assert!(!has(&pdf, "/PhotoCraftUnicode"));
     assert_eq!(&stream_after(&pdf, "/Subtype /Image")[..3], &[51, 102, 153]);
     let content = String::from_utf8(stream_after(&pdf, "/Contents 4 0 R")).unwrap();
     assert!(!content.contains("/ActualText <FEFF00630061006600E9"), "selection spans are clusters, not the entire layer");
@@ -813,7 +815,7 @@ fn artboard_pages_carry_their_region_of_each_plate() {
     let c = content(&out.bytes);
     assert!(c.find("/Im0 Do").unwrap() < c.find("/GS0 gs 2.000 0 0 2.000 0.000 0.000 cm /Sp0 Do").unwrap(), "image, then the plate: {c}");
     assert!(has(&out.bytes, "/PageLabels"), "the boards still name their pages");
-    assert_eq!(xmp_of(&out.bytes).matches("<pcsp:name>PANTONE 185 C</pcsp:name>").count(), 1, "one description for the document");
+    assert_eq!(xmp_of(&out.bytes).matches("<issp:name>PANTONE 185 C</issp:name>").count(), 1, "one description for the document");
     assert!(out.warnings.iter().any(|w| w.contains("1 spot plate written")), "{:?}", out.warnings);
 }
 

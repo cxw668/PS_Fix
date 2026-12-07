@@ -117,7 +117,7 @@ fn rotate_arbitrary_keeps_the_pixels_of_type_in_a_missing_font() {
                 .edit("type", |doc, _| {
                     let mut t = photocraft_doc::TextLayer { text: "Hello!".into(), font_family: font.into(), size_pt: 26.0, ..Default::default() };
                     t.transform = Affine::translate(10.0, 40.0);
-                    // Deliberately not what PhotoCraft would draw, so a re-render shows.
+                    // Deliberately not what Image Studio would draw, so a re-render shows.
                     let fmt = doc.pixel_format();
                     let mut cache = Surface::new(fmt);
                     cache.fill_rect(Rect::new(10, 20, 90, 40), &photocraft_raster::from_rgba(&fmt, [0.4, 0.2, 0.6, 1.0]));
@@ -218,7 +218,7 @@ fn indexed_exact_preserves_profile_and_samples_through_default_rgb() {
             assert_eq!(doc(&s).icc_profile, source_profile);
             s.execute("edit.undo", json!({})).unwrap();
             s.execute("image.mode.rgb", json!({"profile": "srgb"})).unwrap();
-            assert_eq!(doc(&s).icc_profile, Some(craft_cms::Builtin::Srgb.profile().to_bytes()), "an explicit target still converts");
+            assert_eq!(doc(&s).icc_profile, Some(crate::color_cmds::builtin_profile(craft_cms::Builtin::Srgb).to_bytes()), "an explicit target still converts");
             if profile != "none" {
                 assert_ne!(doc(&s).layers[0].surface().unwrap().rgba(0, 0), indexed_pixel);
             }

@@ -421,11 +421,11 @@ impl<'a> WarningRenderSources<'a> {
             self.entries.push_back(entry);
             return Ok(result);
         }
-        // Only the exact sRGB fast path needs this lazy, immutable document context.
+        // Only the built-in sRGB fast path needs this lazy, immutable document context.
         // Pixel format/profile do not belong in each entry's key: the document is borrowed.
         let srgb = *self.srgb.get_or_insert_with(|| {
             doc.mode == photocraft_color::ColorMode::Rgb
-                && crate::color_cmds::document_profile(doc).to_bytes().as_ref() == craft_cms::Builtin::Srgb.profile().to_bytes().as_ref()
+                && crate::color_cmds::document_profile(doc).same_colors(crate::color_cmds::builtin_profile(craft_cms::Builtin::Srgb))
         });
         record(|statistics| statistics.svg_decodes = statistics.svg_decodes.saturating_add(1));
         let (buf, warnings) = photocraft_io::svg::rasterize_bounded_with_warnings(bytes, scale as f32, 24_000_000)
