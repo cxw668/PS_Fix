@@ -675,7 +675,7 @@ fn settings(f: &Map<String, Value>) -> ExportSettings {
     ExportSettings {
         jpeg_quality: (fmt == "jpg").then_some(quality),
         // Photoshop's 1-7 Export As presets measured 4:2:0 at 1-4 and 4:4:4 at 5-7.
-        // An exact mapping to 1-100 is unestablished; reuse PhotoCraft's Save for Web cutoff.
+        // An exact mapping to 1-100 is unestablished; reuse Image Studio's Save for Web cutoff.
         jpeg_chroma_subsampling: fmt == "jpg" && quality <= 50,
         webp_lossless: fmt != "webp" || lossless(f),
         webp_quality: (fmt == "webp" && !lossless(f)).then_some(quality),
@@ -1371,6 +1371,34 @@ pub fn quick_export_png(app: &mut PhotocraftApp) -> Result<Value, String> {
 /// Runs Quick Export with `p` (an explicit `path`, or none for the document's folder).
 fn quick_export(app: &mut PhotocraftApp, p: Value) -> Result<Value, String> {
     let r = app.run("file.export.quickExport", p)?;
+    let template = "Exported {path}";
+    app.ui.status = crate::i18n::fmt(tl!(template), &[("path", r["path"].as_str().unwrap_or_default())]);
+    Ok(r)
+}
+
+/// Can Share work on this system? Windows only for now. Other systems: add them here
+/// (and in the `#[cfg(windows)]` call below).
+pub fn share_supported() -> bool {
+    cfg!(windows)
+}
+
+/// File › Share: Quick Export's JPEG at quality 90 into a temp folder, then the Windows share window.
+pub fn share(app: &mut PhotocraftApp) -> Result<Value, String> {
+    // Checked first, so no file is written and no "Exported" shows where no window opens.
+    if !share_supported() {
+        return Err("Share is only available on Windows for now".into());
+    }
+    let name = app.session.active().ok_or("no document")?.doc.name.to_string();
+    let stem = name.rsplit_once('.').map_or(name.as_str(), |(a, _)| a);
+    let stem: String = stem.chars().map(|c| if ['\\', '/', ':', '*', '?', '"', '<', '>', '|'].contains(&c) || c.is_control() { '_' } else { c }).collect();
+    let stem = if stem.trim().is_empty() { "photocraft".to_string() } else { stem };
+    // One folder per running app, so two windows never write the same file.
+    let dir = std::env::temp_dir().join("photocraft-share").join(std::process::id().to_string());
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join(format!("{stem}.jpg")).to_string_lossy().into_owned();
+    let r = app.run("file.export.share", json!({"path": path}))?;
+    #[cfg(windows)]
+    robius_share::ShareSheet::new().add_file(std::path::Path::new(&path)).share().map_err(|e| e.to_string())?;
     let template = "Exported {path}";
     app.ui.status = crate::i18n::fmt(tl!(template), &[("path", r["path"].as_str().unwrap_or_default())]);
     Ok(r)

@@ -1,6 +1,6 @@
 //! #17432: the Spiral scripted pattern lays the pattern tile along a spiral around the canvas centre. Its values are
 //! Pattern Scale, Ring spacing, Pattern spacing, Keep pattern upright and the shared randomness; the tiles turn with the
-//! curve unless kept upright (the reference application painted nothing then; PhotoCraft paints what its preview shows).
+//! curve unless kept upright (the reference application painted nothing then; Image Studio paints what its preview shows).
 
 use serde_json::{Value, json};
 

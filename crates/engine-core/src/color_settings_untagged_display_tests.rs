@@ -105,7 +105,7 @@ fn an_untagged_rgb_document_is_displayed_in_the_working_space() {
     assert!(first.is_identity(), "sRGB on an sRGB monitor still costs nothing");
     s.execute("edit.colorSettings", json!({"workingRgb": "prophoto-compat"})).unwrap();
     let working = s.color().working(ColorMode::Rgb);
-    assert_eq!(working.description, Builtin::ProPhotoCompat.profile().description, "the setting resolved");
+    assert_eq!(working.description, crate::color_cmds::builtin_profile(Builtin::ProPhotoCompat).description, "the setting resolved");
     // The monitor side of the comparison: with no platform profile the canvas is shown on sRGB.
     assert_eq!(s.color().monitor().description, Builtin::Srgb.profile().description, "the test monitor");
     let cd = s.color().canvas_display(&d).unwrap();
@@ -152,7 +152,7 @@ fn an_untagged_document_stays_untagged_and_keeps_its_pixels() {
     s.execute("edit.colorSettings", json!({"workingRgb": "prophoto-compat"})).unwrap();
     let after = reported(&mut s);
     assert_eq!(after["embedded"], json!(false), "the working space is not written into the document");
-    assert_eq!(after["description"], Builtin::ProPhotoCompat.profile().description, "the document is taken in the working space");
+    assert_eq!(after["description"], crate::color_cmds::builtin_profile(Builtin::ProPhotoCompat).description, "the document is taken in the working space");
     assert_eq!(sample(&s), pixels, "only the interpretation changes, not the stored samples");
     let d = &s.active().unwrap().doc;
     assert!(close(shown(&s, d, 0), shown_want(&s, &s.color().working(ColorMode::Rgb), &v), TOL), "{:?}", shown(&s, d, 0));
@@ -189,7 +189,7 @@ fn an_untagged_grayscale_document_follows_the_working_gray() {
     assert_eq!(first.source.content_hash(), working_profile(ColorMode::Grayscale).gray_as_rgb().unwrap().content_hash());
     s.execute("edit.colorSettings", json!({"workingGray": "gray-gamma-2.2"})).unwrap();
     let working = s.color().working(ColorMode::Grayscale);
-    assert_eq!(working.description, Builtin::GrayGamma22.profile().description, "the setting resolved");
+    assert_eq!(working.description, crate::color_cmds::builtin_profile(Builtin::GrayGamma22).description, "the setting resolved");
     let cd = s.color().canvas_display(&d).unwrap();
     assert_eq!(cd.source.content_hash(), working.gray_as_rgb().unwrap().content_hash(), "an untagged gray document is shown in the working Gray");
     assert_ne!(cd.key, first.key, "and its display cache entry re-keys");

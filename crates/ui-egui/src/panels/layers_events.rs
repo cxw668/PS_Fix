@@ -1,4 +1,4 @@
-//! What the Layers panel's events do: each `LayersEvent` becomes the `(command, params)` PhotoCraft's
+//! What the Layers panel's events do: each `LayersEvent` becomes the `(command, params)` Image Studio's
 //! own commands take, run through one tail (a type session commits before a select, the target
 //! switches, `Value::Null` params run as the menu item does).
 
@@ -507,7 +507,7 @@ fn footer(app: &mut PhotocraftApp, picked: Option<crate::smart_ui::FilterDrag>, 
         LayersFooterAction::Link => actions.push(("layer.linkLayers".into(), json!({}))),
         LayersFooterAction::NewLayer { ask, below, .. } => {
             let params = if ask {
-                Value::Null
+                json!({(photocraft_engine::new_layer::FOOTER_ORIGIN): true})
             } else if below {
                 json!({"position": "below"})
             } else {
@@ -691,7 +691,11 @@ pub(crate) fn run_actions(app: &mut PhotocraftApp, ctx: &egui::Context, actions:
         if crate::shortcut_dispatch::fire_bridged(ctx, &id).is_some() {
             continue;
         }
-        if p.is_null() || id == "layer.newFillLayer.solidColor" || id == photocraft_engine::pattern_fill_cmds::CREATE {
+        if p.is_null()
+            || (id == crate::new_layer_ui::COMMAND && crate::new_layer_ui::from_footer_request(&p))
+            || id == "layer.newFillLayer.solidColor"
+            || id == photocraft_engine::pattern_fill_cmds::CREATE
+        {
             let params = if p.is_null() { json!({}) } else { p };
             if let Err(e) = crate::menus::invoke(app, ctx, &id, params) {
                 app.ui.status = e;

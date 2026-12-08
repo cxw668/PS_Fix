@@ -96,25 +96,31 @@ fn the_full_composite_carries_the_profile_of_its_pixels() {
         let png = ZipReader::new(&bytes).expect("zip").read_by_name("composite/full.png", usize::MAX).expect("entry");
         photocraft_codecs::decode(&png).expect("png").icc.expect("an embedded profile")
     };
-    let srgb = Builtin::Srgb.profile().to_bytes().to_vec();
+    let srgb = Builtin::Srgb.profile();
     let p3 = Builtin::DisplayP3.profile().to_bytes().to_vec();
     let mut d = doc(40, 30, SampleType::U8);
     d.icc_profile = Some(std::sync::Arc::new(p3.clone()));
     assert_eq!(full_icc(&d), p3, "the composite is in the document's RGB space");
     d.icc_profile = None;
-    assert_eq!(full_icc(&d), srgb);
+    let tagged = Profile::parse(&full_icc(&d)).expect("profile");
+    assert!(tagged.same_colors(srgb));
+    assert_eq!(tagged.description, srgb.description.replace("PhotoCraft", "Image Studio"));
     // A CMYK document composites to sRGB: its CMYK profile does not describe the PNG.
     let mut cmyk = Document::new("cmyk", Size::new(40, 30), ColorMode::Cmyk, SampleType::U8);
     cmyk.icc_profile = Some(std::sync::Arc::new(Builtin::CoatedCmyk.profile().to_bytes().to_vec()));
-    assert_eq!(full_icc(&cmyk), srgb);
+    let tagged = Profile::parse(&full_icc(&cmyk)).expect("profile");
+    assert!(tagged.same_colors(srgb));
+    assert_eq!(tagged.description, srgb.description.replace("PhotoCraft", "Image Studio"));
     // A gray document's composite repeats its gray samples in R, G and B: the PNG carries its
     // gray curve as an RGB profile.
     let gray = Builtin::SGray.profile().clone();
     let mut g = Document::new("gray", Size::new(40, 30), ColorMode::Grayscale, SampleType::U8);
     g.icc_profile = Some(std::sync::Arc::new(gray.to_bytes().to_vec()));
     let tagged = Profile::parse(&full_icc(&g)).expect("profile");
+    let expected = gray.gray_as_rgb().expect("gray as RGB");
     assert_eq!(tagged.color_space, ColorSpace::Rgb);
-    assert_eq!(tagged.to_bytes(), gray.gray_as_rgb().expect("gray as RGB").to_bytes());
+    assert!(tagged.same_colors(&expected));
+    assert_eq!(tagged.description, expected.description.replace("PhotoCraft", "Image Studio"));
 }
 
 #[test]

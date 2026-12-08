@@ -43,14 +43,20 @@ pub(crate) fn menu_gate(app: &PhotocraftApp) -> (Gate, ModalRules) {
     let gate = Gate::default().modal(app.dialog_open() || crate::prefs_ui::shortcuts_open(app)).recording_shortcut(crate::prefs_ui::recording(app));
     let workspace = app.smart_svg.modal_open() || crate::distort_ui::modal_workspace(app).is_some();
     let pending = crate::crop_ui::pending(app);
-    let rule = pending.then(|| Arc::new(|c: &CommandRef| crate::crop_ui::available_while_pending(&c.id)) as PendingRule);
-    // The revision is the exact value of the rules' variable parts; a new variable part joins it.
-    let revision = u64::from(workspace) | u64::from(pending) << 1;
+    let perspective = crate::perspective_crop_ui::menu_document(app);
+    let rule = (pending || perspective.is_some()).then(|| {
+        Arc::new(move |c: &CommandRef| {
+            (!pending || crate::crop_ui::available_while_pending(&c.id))
+                && perspective.is_none_or(|active| crate::perspective_crop_ui::menu_available(&c.id, active))
+        }) as PendingRule
+    });
+    // The active document's Window entry stays available during Perspective Crop.
+    let revision = u64::from(workspace) | u64::from(pending) << 1 | perspective.map_or(0, |active| (active as u64 + 1) << 2);
     let rules = ModalRules::default().in_dialogs(crate::shortcuts::NAV_COMMANDS.iter().copied()).workspace(workspace).pending(rule).with_revision(revision);
     (gate, rules)
 }
 
-/// The runtime's gate over commands. Only PhotoCraft's catalogue commands are gated here: framework
+/// The runtime's gate over commands. Only Image Studio's catalogue commands are gated here: framework
 /// command sets and dialog-scoped commands pass, and the runtime's own modal rule decides them. The shell's
 /// screen-mode commands are judged as their View › Screen Mode rows, and the rows' own rules
 /// ([`refused`]) apply to them: their keys and menu items are one command.
@@ -59,9 +65,11 @@ pub(crate) fn command_gate(app: &PhotocraftApp) -> CommandGate {
     // The refusals follow the rows' rules, so they are derived from the facts the menu model is built from.
     let refused = craft::ui::runtime::derived::derived(app.ctx(), egui::Id::unique("photocraft-refused-commands"), &facts::MenuFacts::of(app), || refused(app));
     let fill_history = crate::caf_ui::owns_history_shortcuts(app) && !crate::prefs_ui::recording(app);
-    CommandGate::new(GateProps { gate, rules, refused, fill_history }, |props, command| {
+    let perspective = crate::perspective_crop_ui::menu_document(app).is_some();
+    CommandGate::new(GateProps { gate, rules, refused, fill_history, perspective }, |props, command| {
         // The workspace declares these same IDs. Let the runtime route them to its history while the app menu stays blocked.
-        (props.fill_history && matches!(command.id.as_str(), "edit.undo" | "edit.redo")) || gated(&props.gate, &props.rules, &props.refused, command)
+        (props.fill_history && matches!(command.id.as_str(), "edit.undo" | "edit.redo"))
+            || gated(&props.gate, &props.rules, &props.refused, props.perspective, command)
     })
 }
 
@@ -72,26 +80,30 @@ struct GateProps {
     rules: ModalRules,
     refused: Arc<Vec<CommandRef>>,
     fill_history: bool,
+    perspective: bool,
 }
 
 /// [`command_gate`]'s test for one command, for callers that hold no gate.
 pub(crate) fn allows(app: &PhotocraftApp, command: &CommandRef) -> bool {
     let (gate, rules) = menu_gate(app);
-    gated(&gate, &rules, &refused(app), command)
+    let perspective = crate::perspective_crop_ui::menu_document(app).is_some();
+    gated(&gate, &rules, &refused(app), perspective, command)
 }
 
-fn gated(gate: &Gate, rules: &ModalRules, refused: &[CommandRef], command: &CommandRef) -> bool {
+fn gated(gate: &Gate, rules: &ModalRules, refused: &[CommandRef], perspective: bool, command: &CommandRef) -> bool {
     if refused.contains(command) {
         return false;
     }
     let row = crate::shortcut_dispatch::screen_mode_row(command).map(CommandRef::new);
     let command = row.as_ref().unwrap_or(command);
-    !is_live(&command.id) || gate.allows_under(rules, command)
+    // Open Recent's entries and Clear action are assembled outside the registered commands.
+    let recent = perspective && (command.id == "file.clearRecent" || command.id.starts_with("file.openRecent."));
+    !(is_live(&command.id) || recent) || gate.allows_under(rules, command)
 }
 
 pub(crate) use state::zoom_out_at_minimum;
 
-/// The framework commands PhotoCraft's state turns off now: the shell's screen modes its View › Screen Mode rows
+/// The framework commands Image Studio's state turns off now: the shell's screen modes its View › Screen Mode rows
 /// grey (no full screen without a document, #9349; none while type is edited), and the canvas colour keys of the
 /// held Hand while type is edited, and the document canvas's Zoom Out at its minimum.
 fn refused(app: &PhotocraftApp) -> Vec<CommandRef> {
@@ -342,3 +354,6 @@ mod window_documents_tests {
         }
     }
 }
+
+#[cfg(test)]
+mod perspective_crop_menu_states_tests;

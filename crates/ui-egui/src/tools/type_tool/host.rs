@@ -23,7 +23,7 @@ impl<'a> LayerHost<'a> {
         Self { app, layer }
     }
 
-    /// PhotoCraft's measured horizontal selection shortcuts take 1/5 pt, rather than the shared editor's 2/10.
+    /// Image Studio's measured horizontal selection shortcuts take 1/5 pt, rather than the shared editor's 2/10.
     /// Keep its existing behavior for mixed styles, vertical text and the empty-text typing style until measured.
     fn point_metric_step(&self, selection: TextSelection, by: f32) -> f32 {
         let Some(text) = self.app.session.active().and_then(|st| text_layer(&st.doc, self.layer)) else { return by };

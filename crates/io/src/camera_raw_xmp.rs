@@ -3,13 +3,13 @@
 //! `x:xmpmeta/rdf:RDF/rdf:Description`, as attributes or as child elements.
 //!
 //! Loading applies only the settings the file holds, over the current ones, as Camera Raw's
-//! Load Settings does; settings PhotoCraft has no control for (lens corrections, geometry,
+//! Load Settings does; settings Image Studio has no control for (lens corrections, geometry,
 //! defringe, …) are ignored and named in the report. The same reader fills the dialog from a
 //! raw file's sidecar (`IMG_0001.xmp` beside `IMG_0001.CR2`), and the writer keeps it. Saving writes every supported
 //! control, so loading the file in Photoshop reproduces the dialog.
 //!
 //! White balance: a Camera Raw Filter on a rendered image uses the relative
-//! `IncrementalTemperature` / `IncrementalTint` (−100..=100), which are PhotoCraft's Temperature
+//! `IncrementalTemperature` / `IncrementalTint` (−100..=100), which are Image Studio's Temperature
 //! and Tint. The absolute `Temperature` (kelvin) / `Tint` of raw-file settings have no
 //! counterpart and are ignored.
 //!
@@ -27,7 +27,7 @@ use photocraft_algo::camera_raw::{CameraRaw, validate_curve};
 
 type Field = fn(&mut CameraRaw) -> &mut f32;
 
-/// `crs:` scalar name, PhotoCraft field, and the slider range values are clamped to.
+/// `crs:` scalar name, Image Studio field, and the slider range values are clamped to.
 const SCALARS: &[(&str, Field, f32, f32)] = &[
     ("IncrementalTemperature", |p| &mut p.temperature, -100.0, 100.0),
     ("IncrementalTint", |p| &mut p.tint, -100.0, 100.0),
@@ -159,7 +159,7 @@ const METADATA: &[&str] = &[
 pub struct LoadReport {
     /// How many settings were applied (a crop counts as one).
     pub applied: usize,
-    /// `crs:` settings without a PhotoCraft control (set to something other than their neutral
+    /// `crs:` settings without a Image Studio control (set to something other than their neutral
     /// value), or with an unusable value, in file order; then the keys of a crop that isn't
     /// applied (straightened, unreadable or empty).
     pub ignored: Vec<String>,
@@ -172,7 +172,7 @@ pub struct LoadReport {
 fn curve(items: &[String]) -> Option<Vec<[f32; 2]>> {
     let mut pts = points(items)?;
     validate_curve(&pts).ok()?;
-    // Camera Raw's linear curve is the identity's two end points; PhotoCraft's is empty.
+    // Camera Raw's linear curve is the identity's two end points; Image Studio's is empty.
     if pts == [[0.0, 0.0], [255.0, 255.0]] {
         pts.clear();
     }
@@ -263,13 +263,14 @@ pub fn load(params: &mut CameraRaw, bytes: &[u8]) -> Result<LoadReport, String> 
 }
 
 /// The XMP toolkit [`save`] names on `x:xmpmeta`.
-const TOOLKIT: &str = "PhotoCraft";
+const TOOLKIT: &str = "Image Studio";
+const LEGACY_TOOLKIT: &str = "PhotoCraft";
 
-/// Did [`save`] write this file? True when its `x:xmpmeta` names PhotoCraft as the toolkit
+/// Did [`save`] write this file? True when its `x:xmpmeta` names Image Studio as the toolkit
 /// (`x:xmptk`). Lightroom, Bridge and Camera Raw put their own toolkit there when they write a
 /// file, so a sidecar another application touched since reads false. Never panics.
 pub fn is_photocraft_xmp(bytes: &[u8]) -> bool {
-    toolkit(bytes).as_deref() == Some(TOOLKIT)
+    matches!(toolkit(bytes).as_deref(), Some(TOOLKIT | LEGACY_TOOLKIT))
 }
 
 /// Write `params` as a Camera Raw settings file Photoshop's Load Settings… reads.

@@ -48,15 +48,8 @@ pub(crate) const KINDS: &[(&str, Opener)] = &[
     }),
 ];
 
-fn open_about(app: &mut PhotocraftApp, _ctx: &egui::Context, p: &Value) -> Result<DialogId, String> {
-    use craft::ui::patterns::form_dialogs::AboutTab;
-    let tab = match p.get("tab").and_then(Value::as_str) {
-        None | Some("about") => AboutTab::About,
-        Some("contributors") => AboutTab::Contributors,
-        Some("models") => AboutTab::Models,
-        Some(other) => return Err(format!("unknown About tab `{other}` (about, contributors, models)")),
-    };
-    Ok(crate::credits::open_about(app, tab))
+fn open_about(app: &mut PhotocraftApp, _ctx: &egui::Context, _p: &Value) -> Result<DialogId, String> {
+    Ok(crate::credits::open_about(app, Default::default()))
 }
 
 /// The colour picker kind: a text style's colour, a Layer Style effect's colour, or the foreground or background.

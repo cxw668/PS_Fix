@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Build the browser version and zip it:  $DIST/photocraft-web-<version>.zip
+# Build the browser version and zip it:  $DIST/image-studio-web-<version>.zip
 #
 # Usage: packaging/web/package.sh [--skip-build]
 #
 # Needs: trunk (brew install trunk / cargo install trunk --locked) and the wasm32-unknown-unknown
-# target. The zip holds a self-contained static site in photocraft-web-<version>/ that works
+# target. The zip holds a self-contained static site in image-studio-web-<version>/ that works
 # from any URL path and inside an <iframe>. Hosting notes: packaging/web/README.md.
 #
 # The site holds the app's wasm gzipped and cut into parts (app/), started by the small
-# photocraft-web-boot module, so no file is larger than a part however large the app grows
+# image-studio-web-boot module, so no file is larger than a part however large the app grows
 # (issue #5302). dist/web still holds the app as Trunk builds it, in one .wasm.
 set -euo pipefail
 # shellcheck source=../env.sh
@@ -61,23 +61,23 @@ for wasm in "$APP"/*_bg.wasm; do
   WASM="$wasm"
 done
 [[ -n "$WASM" ]] || { echo "error: no .wasm in $APP" >&2; exit 1; }
-STEM="$(basename "$WASM" _bg.wasm)" # photocraft-web-<content hash>
+STEM="$(basename "$WASM" _bg.wasm)" # image-studio-web-<content hash>
 GLUE="$APP/$STEM.js"
 [[ -f "$GLUE" ]] || { echo "error: $GLUE missing" >&2; exit 1; }
 
-NAME="photocraft-web-$VERSION"
+NAME="image-studio-web-$VERSION"
 WORK="$CARGO_TARGET_DIR/web-package"
 rm -rf "$WORK"
 mkdir -p "$WORK/$NAME/app"
 cp -R "$BOOT/." "$WORK/$NAME/"
 # The boot module imports the app's glue by this name (it can't know Trunk's content hash).
-cp "$GLUE" "$WORK/$NAME/app/photocraft-web.js"
+cp "$GLUE" "$WORK/$NAME/app/image-studio-web.js"
 # The parts keep the content hash, so they can be cached forever. Their extension is one no
 # server knows: a server that recognised gzip might decode it or label it, and the page inflates
 # the parts itself.
 gzip -9 -n -c "$WASM" | (cd "$WORK/$NAME/app" && split -b "$PART_BYTES" - "$STEM.part-")
 {
-  echo "photocraft-parts 1"
+  echo "image-studio-parts 1"
   for part in "$WORK/$NAME/app/$STEM".part-*; do basename "$part"; done
 } >"$WORK/$NAME/app/parts.txt"
 size() { wc -c <"$1" | tr -d ' '; }
@@ -88,7 +88,10 @@ echo "$(basename "$WASM"): $wasm_bytes bytes ($((wasm_bytes / 1048576)) MiB), sh
 # Sample server configs (MIME type, caching, compression); harmless where unused.
 cp "$HERE/_headers" "$HERE/.htaccess" "$WORK/$NAME/"
 cp "$HERE/README.md" "$WORK/$NAME/HOSTING.md"
-copy_docs "$WORK/$NAME"
+for doc in LICENSE LICENSE-MIT LICENSE-APACHE COPYRIGHT NOTICE ATTRIBUTION.md; do
+  [[ -f "$ROOT/$doc" ]] && cp "$ROOT/$doc" "$WORK/$NAME/"
+done
+copy_font_licences "$WORK/$NAME"
 # Optional served fonts (README.md › Fonts): PHOTOCRAFT_WEB_FONTS_DIR=<a craft-fonts checkout, or any
 # folder with a fonts/manifest.txt in its format> copies the manifest, every font and licence file
 # it lists into the site, at the same paths. The wasm is unchanged; the app fetches fonts on demand.

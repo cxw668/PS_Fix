@@ -64,7 +64,8 @@ fn selected_gray_exr_part_keeps_linear_profile_and_float_samples() {
             let expected = codecs::decode(&bytes).unwrap().convert(ChannelLayout::Rgba, CodecSample::F32).to_f32_samples().unwrap();
             assert_eq!(samples(doc), expected, "{layout:?} {depth:?}: gray in R, G and B; alpha unchanged");
             assert_eq!(samples(doc), samples(&ordinary.document));
-            assert_eq!(doc.icc_profile, Some(Builtin::LinearSrgb.profile().to_bytes()), "{layout:?} {depth:?}: linear light");
+            let profile = Profile::parse(doc.icc_profile.as_deref().unwrap()).unwrap();
+            assert!(profile.same_colors(Builtin::LinearSrgb.profile()), "{layout:?} {depth:?}: linear light");
             assert_eq!(doc.icc_profile, ordinary.document.icc_profile);
 
             // The tagged samples convert to display sRGB, rather than being interpreted as sRGB.
@@ -122,7 +123,8 @@ fn selected_rgb_exr_part_keeps_linear_srgb() {
             let doc = selected_part(&bytes).document;
             let ordinary = import("ordinary.exr", &bytes).unwrap().document;
             assert_eq!((doc.mode, doc.depth), (ColorMode::Rgb, SampleType::F32));
-            assert_eq!(doc.icc_profile, Some(Builtin::LinearSrgb.profile().to_bytes()));
+            let profile = Profile::parse(doc.icc_profile.as_deref().unwrap()).unwrap();
+            assert!(profile.same_colors(Builtin::LinearSrgb.profile()));
             assert_eq!(doc.icc_profile, ordinary.icc_profile);
             let expected = codecs::decode(&bytes).unwrap().convert(ChannelLayout::Rgba, CodecSample::F32).to_f32_samples().unwrap();
             assert_eq!(samples(&doc), expected, "{layout:?} {depth:?}: RGB and alpha stay unchanged");

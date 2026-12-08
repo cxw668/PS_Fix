@@ -19,7 +19,7 @@ use crate::preset_bridge::{ActionRecovery, SaveWarning};
 type Inbox = Arc<Mutex<Vec<(String, Vec<u8>)>>>;
 type PlaceInbox = photocraft_ui_egui::PlaceInbox;
 
-/// Everything File › Open reads: PhotoCraft, Photoshop, OpenRaster, Krita and Affinity documents, flat images, and
+/// Everything File › Open reads: Image Studio, Photoshop, OpenRaster, Krita and Affinity documents, flat images, and
 /// Photoshop brushes (.abr), gradients (.grd), layer styles (.asl) and swatches (.aco, .act, .ase), which go to the preset libraries.
 const OPEN_EXTS: &[&str] = &[
     "pcraft", "pdn", "ora", "xcf", "xcfgz", "gz", "kra", "krz", "psd", "psb", "psdt", "png", "jpg", "jpeg", "tif", "tiff", "tx", "webp", "gif", "bmp", "tga",
@@ -30,7 +30,7 @@ const OPEN_EXTS: &[&str] = &[
 const SVG_EXTS: &[&str] = &["svg", "svgz"];
 /// Set once the module has trapped: the page is dead, so nothing is left to protect.
 static STOPPED: AtomicBool = AtomicBool::new(false);
-const CANVAS_ID: &str = "photocraft_canvas";
+const CANVAS_ID: &str = "image_studio_canvas";
 
 /// Fonts the host serves next to the page (`photocraft_ui_egui::served_fonts`): craft-fonts' manifest
 /// format, each file relative to the site root. No manifest (a 404) means no served fonts.
@@ -122,7 +122,7 @@ pub fn start() {
                     if let Some(rs) = cc.wgpu_render_state.clone()
                         && !force_cpu
                     {
-                        log::info!("photocraft-web: wgpu backend {:?}", rs.adapter.get_info().backend);
+                        log::info!("image-studio-web: wgpu backend {:?}", rs.adapter.get_info().backend);
                         app.set_wgpu(rs);
                     }
                     let unsaved = Arc::new(AtomicBool::new(false));
@@ -142,10 +142,10 @@ pub fn start() {
                 }),
             )
             .await;
-        if let Some(el) = document.get_element_by_id("photocraft_loading") {
+        if let Some(el) = document.get_element_by_id("image_studio_loading") {
             match result {
                 Ok(()) => el.remove(),
-                Err(e) => el.set_inner_html(&format!("<p>PhotoCraft failed to start: {e:?}</p><p>A browser with WebGPU or WebGL2 is required.</p>")),
+                Err(e) => el.set_inner_html(&format!("<p>Image Studio failed to start: {e:?}</p><p>A browser with WebGPU or WebGL2 is required.</p>")),
             }
         }
     });
@@ -246,7 +246,7 @@ fn keep_panic_message() {
     }));
 }
 
-/// Shows the page's static `#photocraft_stopped` message when the module traps. The page learns of
+/// Shows the page's static `#image_studio_stopped` message when the module traps. The page learns of
 /// a trap as an uncaught `WebAssembly.RuntimeError` (the `error` event) or, inside a spawned
 /// future, an unhandled rejection. The module may be mid-call and its runner still borrowed, so
 /// the handler touches no app state: it sets [`STOPPED`] and the element, nothing more.
@@ -283,15 +283,15 @@ fn error_parts(value: &wasm_bindgen::JsValue, fallback: &str) -> (String, String
     }
 }
 
-/// Reveals `#photocraft_stopped` with the cause. Does as little as possible.
+/// Reveals `#image_studio_stopped` with the cause. Does as little as possible.
 fn show_stopped(trap_message: &str) {
     STOPPED.store(true, Ordering::Relaxed);
     let detail = crate::diagnostics::detail(crate::diagnostics::take_panic().as_deref(), trap_message);
     let Some(document) = web_sys::window().and_then(|w| w.document()) else { return };
-    if let Some(el) = document.get_element_by_id("photocraft_stopped_detail") {
+    if let Some(el) = document.get_element_by_id("image_studio_stopped_detail") {
         el.set_text_content(Some(&detail));
     }
-    if let Some(el) = document.get_element_by_id("photocraft_stopped") {
+    if let Some(el) = document.get_element_by_id("image_studio_stopped") {
         let _ = el.remove_attribute("hidden");
     }
 }
@@ -318,7 +318,7 @@ fn load_font_manifest(served: Served, ctx: egui::Context) {
         for f in &fonts {
             files.entry(f.family.clone()).or_default().push((f.file.clone(), f.integrity.clone()));
         }
-        log::info!("photocraft-web: {} served font families", files.len());
+        log::info!("image-studio-web: {} served font families", files.len());
         served.lock().unwrap_or_else(PoisonError::into_inner).files = files;
         // The families for the font menus, and the script fallbacks (the manifest's `scripts`).
         served_fonts::add_fonts(&fonts);
@@ -609,7 +609,7 @@ fn services(inbox: Inbox, place_inbox: PlaceInbox, cursor_pos: photocraft_ui_egu
     }
 }
 
-const PREFS_KEY: &str = "photocraft.preferences";
+const PREFS_KEY: &str = "image-studio.preferences";
 
 fn local_storage() -> Option<web_sys::Storage> {
     web_sys::window()?.local_storage().ok().flatten()
@@ -655,7 +655,7 @@ fn save_local_preferences(text: &str) -> Result<(), String> {
 /// Trigger a browser download of `bytes` named after the last component of `path`.
 fn download(path: &str, bytes: &[u8]) -> Result<(), String> {
     let js = |e: wasm_bindgen::JsValue| format!("{e:?}");
-    let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "photocraft".into());
+    let name = std::path::Path::new(path).file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "image-studio".into());
     let window = web_sys::window().ok_or("no window")?;
     let document = window.document().ok_or("no document")?;
     let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(bytes));
