@@ -1353,7 +1353,7 @@ pub fn pcraft_full_composite_icc(doc: &Document) -> Vec<u8> {
     });
     match own {
         Some(bytes) => bytes.to_vec(),
-        None => psd_thumbnail::composite_profile(doc).to_bytes().to_vec(),
+        None => distribution_profile(&psd_thumbnail::composite_profile(doc)),
     }
 }
 

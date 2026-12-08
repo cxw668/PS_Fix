@@ -139,7 +139,7 @@ pub(crate) fn tag_exr_colorspace(s: &Session, name: &str, doc: &mut Document) {
     if !name.to_ascii_lowercase().ends_with(".exr") || !s.prefs.get().file_handling.exr_aces_cg {
         return;
     }
-    let linear = craft_cms::Builtin::LinearSrgb.profile().to_bytes();
+    let linear = crate::color_cmds::builtin_profile(craft_cms::Builtin::LinearSrgb).to_bytes();
     if doc.icc_profile.as_ref().map(|v| v.as_slice()) == Some(linear.as_slice()) {
         doc.icc_profile = Some(crate::color_cmds::builtin_profile(craft_cms::Builtin::AcesCg).to_bytes());
     }

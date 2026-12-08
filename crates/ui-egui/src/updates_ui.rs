@@ -1,4 +1,4 @@
-//! Help ▸ Check for Updates and the check at startup, both driven by craft-update's `Updater`.
+//! The check at startup and its result UI, driven by craft-update's `Updater`.
 
 use serde_json::Value;
 
@@ -35,21 +35,6 @@ impl Default for Runtime {
             outcome_announced: false,
         }
     }
-}
-
-/// Help ▸ Check for Updates: starts a check whose outcome the result window shows.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn check(app: &mut PhotocraftApp, _ctx: &egui::Context, _params: Value) -> Result<Value, String> {
-    let updater = app.updates_rt.updater.as_mut().ok_or("Nightly updates are managed by ArtCraft Launcher")?;
-    updater.check_now();
-    app.ui.updates_open = true;
-    Ok(serde_json::json!({"status": "checking"}))
-}
-
-/// Update checks need a desktop install.
-#[cfg(target_arch = "wasm32")]
-pub(crate) fn check(_app: &mut PhotocraftApp, _ctx: &egui::Context, _params: Value) -> Result<Value, String> {
-    Err("Update checks are not available here".into())
 }
 
 /// Once per pass: the check at start when the preference is on (the `Updater` runs it once per
@@ -167,8 +152,6 @@ mod tests {
     use super::*;
     use crate::{Services, menus};
     use photocraft_engine::Session;
-    use std::sync::{Arc, Mutex, mpsc};
-    use std::time::Duration;
 
     fn app() -> Box<PhotocraftApp> {
         PhotocraftApp::new(Session::new(), Services::default())
