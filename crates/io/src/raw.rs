@@ -326,7 +326,7 @@ fn developed_document(name: &str, bytes: &[u8], format: &str, dev: photocraft_ra
     // no orientation: the developed image is already upright.
     img.meta.exif = codecs::raw_exif(bytes);
     let mut r = image_to_document(name, &img)?;
-    r.document.icc_profile = Some(crate::distribution_profile(&craft_cms::Builtin::ProPhotoCompat.profile()).into());
+    r.document.icc_profile = Some(crate::distribution_profile(craft_cms::Builtin::ProPhotoCompat.profile()).into());
     let camera = camera_name(dev.info.make.as_deref(), dev.info.model.as_deref());
     r.warnings.push(format!(
         "{format}{} {summary} into 16-bit {}",
@@ -425,7 +425,7 @@ fn develop_fitted(bytes: &[u8], opts: &DevelopOptions, keep: bool) -> Result<(ph
 fn preview_image(raw: &[u8], jpeg: &[u8], limits: &photocraft_raw::Limits) -> Result<Image, IoError> {
     let mut img = upright_preview(raw, jpeg, limits)?;
     if img.icc.is_none() && photocraft_raw::embedded_preview_color_space(raw) == Some(PreviewColorSpace::AdobeRgb) {
-        img.icc = Some(crate::distribution_profile(&Builtin::AdobeRgbCompat.profile()));
+        img.icc = Some(crate::distribution_profile(Builtin::AdobeRgbCompat.profile()));
     }
     Ok(img)
 }
@@ -525,8 +525,8 @@ fn jxl_preview_image(raw: &[u8], p: photocraft_raw::DecodedPreview) -> Result<Im
         Image::from_u16(p.width, p.height, ChannelLayout::Rgb, &rgb)?
     };
     let icc = match p.color_space {
-        Some(PreviewColorSpace::AdobeRgb) => Some(crate::distribution_profile(&Builtin::AdobeRgbCompat.profile())),
-        Some(PreviewColorSpace::ProPhoto) => Some(crate::distribution_profile(&Builtin::ProPhotoCompat.profile())),
+        Some(PreviewColorSpace::AdobeRgb) => Some(crate::distribution_profile(Builtin::AdobeRgbCompat.profile())),
+        Some(PreviewColorSpace::ProPhoto) => Some(crate::distribution_profile(Builtin::ProPhotoCompat.profile())),
         Some(PreviewColorSpace::Srgb) | None => None,
     };
     Ok(img.with_icc(icc).oriented(photocraft_raw::orientation(raw).unwrap_or(1))?)

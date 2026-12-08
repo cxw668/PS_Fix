@@ -262,7 +262,7 @@ pub fn import(name: &str, bytes: &[u8], sel: &Selection) -> Result<ImportResult,
     let mut doc = Document::new(name, Size::new(max.0, max.1), ColorMode::Rgb, DocSample::F32);
     doc.layers = layers.into();
     // OpenEXR holds linear, scene-referred values: tag them linear sRGB, as File › Open does.
-    doc.icc_profile = Some(crate::distribution_profile(&Builtin::LinearSrgb.profile()).into());
+    doc.icc_profile = Some(crate::distribution_profile(Builtin::LinearSrgb.profile()).into());
     Ok(ImportResult { document: doc, warnings, source_read_only: false, preview_only: false })
 }
 

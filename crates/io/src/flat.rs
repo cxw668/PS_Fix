@@ -418,8 +418,8 @@ pub(crate) fn apply_flat_format(r: &mut ImportResult, bytes: &[u8], format: Opti
     let d = &mut r.document;
     if d.icc_profile.is_none() && matches!(format, Some(Format::OpenExr | Format::Hdr)) {
         d.icc_profile = match d.mode {
-            ColorMode::Rgb => Some(crate::distribution_profile(&craft_cms::Builtin::LinearSrgb.profile()).into()),
-            ColorMode::Grayscale => Some(crate::distribution_profile(&craft_cms::builtin::linear_gray()).into()),
+            ColorMode::Rgb => Some(crate::distribution_profile(craft_cms::Builtin::LinearSrgb.profile()).into()),
+            ColorMode::Grayscale => Some(crate::distribution_profile(craft_cms::builtin::linear_gray()).into()),
             _ => None,
         };
     }
@@ -442,7 +442,7 @@ pub(crate) fn apply_flat_format(r: &mut ImportResult, bytes: &[u8], format: Opti
 fn hdr_fallback(img: &Image) -> Option<(Arc<Vec<u8>>, String)> {
     let c = img.cicp.filter(|c| c.is_hdr() && img.sample_type().is_float())?;
     let warning = format!("the HDR colour primaries (H.273 code {}) aren't supported; the image is read as linear sRGB", c.primaries);
-    Some((crate::distribution_profile(&craft_cms::Builtin::LinearSrgb.profile()).into(), warning))
+    Some((crate::distribution_profile(craft_cms::Builtin::LinearSrgb.profile()).into(), warning))
 }
 
 /// The profile a HEIF's `nclx` colour description stands for, when the file has no ICC profile
@@ -1675,7 +1675,7 @@ impl<'a> FlatSource<'a> {
             // RGB-only targets use the sRGB composite directly, without separating CMYK; the
             // compositor renders Lab documents in sRGB. Either way the file is tagged sRGB.
             warnings.push(format!("{:?} composite written as sRGB RGB (colour-managed conversion)", fmt.mode));
-            icc = Some(crate::distribution_profile(&craft_cms::Builtin::Srgb.profile()));
+            icc = Some(crate::distribution_profile(craft_cms::Builtin::Srgb.profile()));
         }
         let mode = if fmt.mode == ColorMode::Grayscale { ColorMode::Grayscale } else { ColorMode::Rgb };
         Ok(Self { doc, native: None, mode, sample, inks: false, space: None, icc, rows: 0 })
@@ -2070,9 +2070,9 @@ fn prepare_flat(mut img: Image, format: Format, warnings: &mut Vec<String>) -> R
         // darker). A JPEG or PNG with Embed Color Profile then says so instead of leaving
         // viewers to guess. The codec still leaves it out when embedding is off.
         if img.layout().is_rgb() {
-            img.icc = Some(crate::distribution_profile(&Builtin::Srgb.profile()));
+            img.icc = Some(crate::distribution_profile(Builtin::Srgb.profile()));
         } else if img.layout().is_gray() {
-            img.icc = Some(crate::distribution_profile(&Builtin::DotGain20Compat.profile()));
+            img.icc = Some(crate::distribution_profile(Builtin::DotGain20Compat.profile()));
         }
     }
     Ok(img)
@@ -2543,7 +2543,7 @@ fn cmyk_image_to_srgb(img: &Image) -> Result<Image, IoError> {
         t.convert_f32(&vals, ss, &mut dst_band, ds, true).map_err(|e| IoError::Unsupported(e.to_string()))?;
         out.extend_from_slice(&dst_band);
     }
-    Ok(Image::from_normalized(w, h, layout, sample, &out)?.with_icc(Some(dst.to_bytes().to_vec())).with_meta(img.meta.clone()))
+    Ok(Image::from_normalized(w, h, layout, sample, &out)?.with_icc(Some(crate::distribution_profile(dst))).with_meta(img.meta.clone()))
 }
 
 /// The metadata a GIF cannot hold, worded as the generic encoder's fidelity warnings word it.

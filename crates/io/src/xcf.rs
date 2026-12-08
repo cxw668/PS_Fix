@@ -320,13 +320,13 @@ pub(crate) fn import(name: &str, bytes: &[u8], ctl: &Interrupt<'_>) -> Result<Im
             if icc.is_some() {
                 mapper.warnings.note("the linear-light image's own profile was replaced by linear gray");
             }
-            Some(crate::distribution_profile(&craft_cms::builtin::linear_gray()).into())
+            Some(crate::distribution_profile(craft_cms::builtin::linear_gray()).into())
         }
         (true, icc, _) => {
             if icc.is_some() {
                 mapper.warnings.note("the linear-light image's own profile was replaced by linear sRGB");
             }
-            Some(crate::distribution_profile(&craft_cms::Builtin::LinearSrgb.profile()).into())
+            Some(crate::distribution_profile(craft_cms::Builtin::LinearSrgb.profile()).into())
         }
         (false, Some(icc), _) => Some(Arc::new(icc)),
         (false, None, _) => None,
