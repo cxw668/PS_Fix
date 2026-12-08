@@ -65,15 +65,24 @@ jobs:
         with:
           trunk-version: ${{ env.TRUNK_VERSION }}
 
+      # Get version from Cargo.toml for artifact path
+      - name: Get version
+        run: |
+          VERSION=$(awk '
+            /^\[/ { in_pkg = ($0 == "[workspace.package]") ; next }
+            in_pkg && $1 == "version" { gsub(/[" ]/, "", $3); print $3; exit }
+          ' Cargo.toml)
+          echo "VERSION=$VERSION" >> $GITHUB_ENV
+
       # Build both the app and boot module
       - name: Build browser release
         run: packaging/web/package.sh
 
-      # Upload the built site as an artifact for Pages deployment
+      # Upload the packaged site (from target/web-package/photocraft-web-<version>/) for Pages deployment
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@c853b658e8b4c2fa03d31e29b7d4e76b0b7534e0 # v3.0.1
         with:
-          path: dist/web
+          path: target/web-package/photocraft-web-${{ env.VERSION }}
 
   deploy:
     name: Deploy to GitHub Pages
