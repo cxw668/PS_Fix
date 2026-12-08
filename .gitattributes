@@ -1,5 +1,1 @@
-# The craft-i18n pin: CI and the build read it as one SHA, so it stays LF everywhere (readers trim it too).
-craft-i18n.rev text eol=lf
-dist/web/*.wasm filter=lfs diff=lfs merge=lfs -text
-dist/web/.stage/*.wasm filter=lfs diff=lfs merge=lfs -text
 dist/web/image-editor-web-7c29389a44b03928_bg.wasm filter=lfs diff=lfs merge=lfs -text
