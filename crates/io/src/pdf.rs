@@ -1,4 +1,4 @@
-//! PDF export model mapping for PhotoCraft.
+//! PDF export model mapping for Image Studio.
 //!
 //! This module projects document rasters, vectors, spot channels and print policy into the
 //! neutral page records in craft-pdf. PDF object layout and serialization live in craft-pdf.
@@ -12,13 +12,15 @@ mod shapes;
 mod text;
 
 /// Neutral page records and PDF syntax are owned by craft-pdf; this module only maps the
-/// PhotoCraft document to those records and supplies its product-level cancellation policy.
+/// Image Studio document to those records and supplies its product-level cancellation policy.
 pub use craft_pdf::write_raster::{ContentOp, Image as PrintImage, Marks, Page as PrintPage, SelectionFont, SpotPlate, VectorContent};
 
 /// A one-page PDF.
 pub fn print_pdf(page: &PrintPage) -> Vec<u8> {
-    craft_pdf::write_raster::write_pages_with_vector_content(std::slice::from_ref(page), &[VectorContent::default()], &SelectionFont::default(), None)
-        .unwrap_or_default()
+    neutral_pdf_names(
+        craft_pdf::write_raster::write_pages_with_vector_content(std::slice::from_ref(page), &[VectorContent::default()], &SelectionFont::default(), None)
+            .unwrap_or_default(),
+    )
 }
 
 fn print_pdf_pages(
@@ -29,12 +31,38 @@ fn print_pdf_pages(
     ctl: &photocraft_raster::Interrupt,
 ) -> std::result::Result<Vec<u8>, IoError> {
     ctl.check().map_err(|_| IoError::Cancelled)?;
-    craft_pdf::write_raster::write_pages_with_vector_content(pages, vectors, selection_font, xmp)
-        .ok_or_else(|| IoError::Unsupported("PDF vector content contains an invalid number".into()))
+    let bytes = craft_pdf::write_raster::write_pages_with_vector_content(pages, vectors, selection_font, xmp)
+        .ok_or_else(|| IoError::Unsupported("PDF vector content contains an invalid number".into()))?;
+    Ok(neutral_pdf_names(bytes))
 }
 
-/// The namespace of the spot-plate description written by the shared PDF metadata encoder.
-pub const SPOT_PLATES_NS: &str = craft_pdf::write_raster::SPOT_PLATES_NAMESPACE;
+/// The namespace of the spot-plate description written for Image Studio.
+pub const SPOT_PLATES_NS: &str = "urn:image-studio:spot-plates:1.0";
+
+fn neutral_spot_plate_xmp(doc_xmp: Option<&str>, plates: &[SpotPlate]) -> Option<String> {
+    let mut xmp = craft_pdf::write_raster::xmp_with_spot_plates(doc_xmp, plates)?;
+    if xmp.as_str() != doc_xmp.unwrap_or_default()
+        && let Some(at) = xmp.rfind("<rdf:Description")
+    {
+        let mut generated = xmp.split_off(at);
+        generated = generated
+            .replace(craft_pdf::write_raster::SPOT_PLATES_NAMESPACE, SPOT_PLATES_NS)
+            .replace("xmlns:pcsp=", "xmlns:issp=")
+            .replace("<pcsp:", "<issp:")
+            .replace("</pcsp:", "</issp:");
+        xmp.push_str(&generated);
+    }
+    Some(xmp)
+}
+
+fn neutral_pdf_names(mut bytes: Vec<u8>) -> Vec<u8> {
+    const LEGACY: &[u8] = b"PhotoCraftUnicode";
+    const NEUTRAL: &[u8] = b"ImageStudioGlyphs";
+    if let Some(at) = bytes.windows(LEGACY.len()).position(|window| window == LEGACY) {
+        bytes[at..at + LEGACY.len()].copy_from_slice(NEUTRAL);
+    }
+    bytes
+}
 
 /// The channels of `doc` that leave as plates, in channel order (the first prints first,
 /// underneath): every channel of a Multichannel document, the spot channels of any other.
@@ -335,7 +363,7 @@ pub(crate) fn export_with_icc(
     } else if doc.channels.iter().any(|ch| ch.spot.is_some()) {
         warnings.push("spot channels were not written: spot plates were left out".into());
     }
-    let xmp = craft_pdf::write_raster::xmp_with_spot_plates(doc_xmp, plates);
+    let xmp = neutral_spot_plate_xmp(doc_xmp, plates);
     if !doc.metadata.text.is_empty() {
         warnings.push("free-form text metadata is not supported by PDF; it will be dropped".into());
     }

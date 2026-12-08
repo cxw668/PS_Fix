@@ -2,7 +2,7 @@
 //!
 //! A failed allocation on `wasm32-unknown-unknown` aborts the module: the page keeps the last
 //! frame and nothing says why. `web.rs` listens for the trap in the page and shows the static
-//! `#photocraft_stopped` element; the decisions that need no browser live here, so native tests
+//! `#image_studio_stopped` element; the decisions that need no browser live here, so native tests
 //! cover them.
 
 use std::sync::{Mutex, PoisonError};
@@ -67,7 +67,7 @@ pub fn is_trap(name: &str, message: &str) -> bool {
 /// bounds` is not among them: it is a bug.
 const OUT_OF_MEMORY: [&str; 3] = ["unreachable", "could not allocate memory", "out of memory"];
 
-/// The line under "PhotoCraft stopped": a captured panic means an internal error; a trap with no
+/// The line under "Image Studio stopped": a captured panic means an internal error; a trap with no
 /// panic before it is out of memory when its message says so (or says nothing), and otherwise
 /// unexpected.
 pub fn detail(panic: Option<&str>, trap_message: &str) -> String {

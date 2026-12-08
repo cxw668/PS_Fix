@@ -418,8 +418,8 @@ pub(crate) fn apply_flat_format(r: &mut ImportResult, bytes: &[u8], format: Opti
     let d = &mut r.document;
     if d.icc_profile.is_none() && matches!(format, Some(Format::OpenExr | Format::Hdr)) {
         d.icc_profile = match d.mode {
-            ColorMode::Rgb => Some(craft_cms::Builtin::LinearSrgb.profile().to_bytes()),
-            ColorMode::Grayscale => Some(craft_cms::builtin::linear_gray().to_bytes()),
+            ColorMode::Rgb => Some(crate::distribution_profile(craft_cms::Builtin::LinearSrgb.profile()).into()),
+            ColorMode::Grayscale => Some(crate::distribution_profile(craft_cms::builtin::linear_gray()).into()),
             _ => None,
         };
     }
@@ -442,7 +442,7 @@ pub(crate) fn apply_flat_format(r: &mut ImportResult, bytes: &[u8], format: Opti
 fn hdr_fallback(img: &Image) -> Option<(Arc<Vec<u8>>, String)> {
     let c = img.cicp.filter(|c| c.is_hdr() && img.sample_type().is_float())?;
     let warning = format!("the HDR colour primaries (H.273 code {}) aren't supported; the image is read as linear sRGB", c.primaries);
-    Some((craft_cms::Builtin::LinearSrgb.profile().to_bytes(), warning))
+    Some((crate::distribution_profile(craft_cms::Builtin::LinearSrgb.profile()).into(), warning))
 }
 
 /// The profile a HEIF's `nclx` colour description stands for, when the file has no ICC profile
@@ -457,7 +457,7 @@ fn cicp_profile(img: &Image) -> Option<Arc<Vec<u8>>> {
     }
     // Unspecified primaries on an HDR image: BT.2100's, which PQ and HLG are defined with.
     let primaries = if c.primaries == 2 && c.is_hdr() { 9 } else { c.primaries };
-    craft_cms::builtin::cicp_rgb(primaries, c.transfer, linear).map(|p| p.to_bytes())
+    craft_cms::builtin::cicp_rgb(primaries, c.transfer, linear).map(|p| crate::distribution_profile(&p).into())
 }
 
 /// A frame import: the frames handed to the caller's callback and the decoder's warnings that
@@ -1659,7 +1659,7 @@ impl<'a> FlatSource<'a> {
             Transform::new(&profile, srgb, Intent::RelativeColorimetric, true).map_err(|e| IoError::Unsupported(e.to_string()))?;
             Transform::new(srgb, &profile, Intent::RelativeColorimetric, true).map_err(|e| IoError::Unsupported(e.to_string()))?;
             if icc.is_none() {
-                icc = Some(profile.to_bytes().to_vec());
+                icc = Some(crate::distribution_profile(&profile));
             }
             let inks = photocraft_compose::cmyk::renders_inks(doc);
             let space = if inks {
@@ -1675,7 +1675,7 @@ impl<'a> FlatSource<'a> {
             // RGB-only targets use the sRGB composite directly, without separating CMYK; the
             // compositor renders Lab documents in sRGB. Either way the file is tagged sRGB.
             warnings.push(format!("{:?} composite written as sRGB RGB (colour-managed conversion)", fmt.mode));
-            icc = Some(craft_cms::Builtin::Srgb.profile().to_bytes().to_vec());
+            icc = Some(crate::distribution_profile(craft_cms::Builtin::Srgb.profile()));
         }
         let mode = if fmt.mode == ColorMode::Grayscale { ColorMode::Grayscale } else { ColorMode::Rgb };
         Ok(Self { doc, native: None, mode, sample, inks: false, space: None, icc, rows: 0 })
@@ -2070,9 +2070,9 @@ fn prepare_flat(mut img: Image, format: Format, warnings: &mut Vec<String>) -> R
         // darker). A JPEG or PNG with Embed Color Profile then says so instead of leaving
         // viewers to guess. The codec still leaves it out when embedding is off.
         if img.layout().is_rgb() {
-            img.icc = Some(Builtin::Srgb.profile().to_bytes().to_vec());
+            img.icc = Some(crate::distribution_profile(Builtin::Srgb.profile()));
         } else if img.layout().is_gray() {
-            img.icc = Some(Builtin::DotGain20Compat.profile().to_bytes().to_vec());
+            img.icc = Some(crate::distribution_profile(Builtin::DotGain20Compat.profile()));
         }
     }
     Ok(img)
@@ -2543,7 +2543,7 @@ fn cmyk_image_to_srgb(img: &Image) -> Result<Image, IoError> {
         t.convert_f32(&vals, ss, &mut dst_band, ds, true).map_err(|e| IoError::Unsupported(e.to_string()))?;
         out.extend_from_slice(&dst_band);
     }
-    Ok(Image::from_normalized(w, h, layout, sample, &out)?.with_icc(Some(dst.to_bytes().to_vec())).with_meta(img.meta.clone()))
+    Ok(Image::from_normalized(w, h, layout, sample, &out)?.with_icc(Some(crate::distribution_profile(dst))).with_meta(img.meta.clone()))
 }
 
 /// The metadata a GIF cannot hold, worded as the generic encoder's fidelity warnings word it.
@@ -2687,7 +2687,7 @@ mod cicp_tests {
         }
         // BT.709 with a linear transfer: linear sRGB, not read as sRGB.
         let linear = codecs::Cicp { primaries: 1, transfer: 8, matrix: 6, full_range: true };
-        assert_eq!(description(cicp_profile(&tagged(CSample::U16, linear))).as_deref(), Some(Builtin::LinearSrgb.description()));
+        assert_eq!(description(cicp_profile(&tagged(CSample::U16, linear))), Some(Builtin::LinearSrgb.description().replace("PhotoCraft", "Image Studio")));
         let p3 = codecs::Cicp { primaries: 12, transfer: 13, matrix: 6, full_range: true };
         assert_eq!(description(cicp_profile(&tagged(CSample::U8, p3))).as_deref(), Some(Builtin::DisplayP3.description()));
         assert_eq!(cicp_profile(&Image::new(1, 1, ChannelLayout::Rgb, CSample::U8).unwrap()), None, "no nclx, no profile");
@@ -2700,7 +2700,7 @@ mod cicp_tests {
         let img = tagged(CSample::F32, hlg);
         assert_eq!(cicp_profile(&img), None);
         let (profile, warning) = hdr_fallback(&img).unwrap();
-        assert_eq!(description(Some(profile)).as_deref(), Some(Builtin::LinearSrgb.description()));
+        assert_eq!(description(Some(profile)), Some(Builtin::LinearSrgb.description().replace("PhotoCraft", "Image Studio")));
         assert!(warning.contains("11"), "{warning}");
         // SDR on the same primaries keeps its samples as decoded: no fallback.
         assert!(hdr_fallback(&tagged(CSample::U16, codecs::Cicp { transfer: 13, ..hlg })).is_none());
@@ -2822,7 +2822,7 @@ mod assumed_profile_tests {
                 let streamed = export_png_streamed(&d, &opts, &photocraft_raster::Interrupt::NONE, 3).unwrap();
                 assert_eq!(embedded(&streamed), embedded(&whole));
                 let expected = if mode == ColorMode::Rgb { Builtin::Srgb } else { Builtin::DotGain20Compat };
-                assert_eq!(embedded(&streamed), embed.then(|| expected.description().to_string()));
+                assert_eq!(embedded(&streamed), embed.then(|| expected.description().replace("PhotoCraft", "Image Studio")));
                 let a = codecs::decode(&whole.bytes).unwrap();
                 let b = codecs::decode(&streamed.bytes).unwrap();
                 assert_eq!((a.dimensions(), a.layout(), a.sample_type()), (b.dimensions(), b.layout(), b.sample_type()));
@@ -2839,13 +2839,13 @@ mod assumed_profile_tests {
         assert!(opts.encode.embed_icc);
         for ext in ["jpg", "png", "tif", "webp"] {
             let r = crate::export(&doc(ColorMode::Rgb), ext, &opts).unwrap();
-            assert_eq!(embedded(&r).as_deref(), Some(Builtin::Srgb.description()), "{ext}");
+            assert_eq!(embedded(&r), Some(Builtin::Srgb.description().replace("PhotoCraft", "Image Studio")), "{ext}");
         }
         // #9342 review: an untagged gray document shows through the default working gray (Dot
         // Gain 20 %-compatible), so that is the profile its samples are tagged with, not sGray
         // (which would show them darker than the canvas).
         let r = crate::export(&doc(ColorMode::Grayscale), "png", &opts).unwrap();
-        assert_eq!(embedded(&r).as_deref(), Some(Builtin::DotGain20Compat.description()));
+        assert_eq!(embedded(&r), Some(Builtin::DotGain20Compat.description().replace("PhotoCraft", "Image Studio")));
         // Embed Color Profile off: still none.
         let mut off = ExportOptions::default();
         off.encode.embed_icc = false;

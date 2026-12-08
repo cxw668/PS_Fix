@@ -109,6 +109,13 @@ pub use flat::image_to_document;
 pub use psd_export::{PsdExportOptions, document_to_psd, document_to_psd_with};
 pub use psd_import::{psd_to_document, psd_to_document_with};
 
+pub(crate) fn distribution_profile(profile: &craft_cms::Profile) -> Vec<u8> {
+    let mut profile = profile.clone();
+    profile.description = profile.description.replace("PhotoCraft", "Image Studio");
+    profile.copyright = profile.copyright.replace("photocraft-cms", "image-studio");
+    profile.with_encoded_bytes().to_bytes().to_vec()
+}
+
 /// Errors from import/export.
 #[derive(Debug, thiserror::Error)]
 pub enum IoError {
@@ -1236,7 +1243,7 @@ fn export_stages_with_renderer(
     }
     if ext == "xcf" {
         return Err(IoError::Unsupported(
-            "XCF is GIMP's own format and PhotoCraft only opens it; save as .pcraft to keep the layers, or export a flat image".into(),
+            "XCF is GIMP's own format and Image Studio only opens it; save as .pcraft to keep the layers, or export a flat image".into(),
         ));
     }
     if ext == "ora" {
@@ -1346,7 +1353,7 @@ pub fn pcraft_full_composite_icc(doc: &Document) -> Vec<u8> {
     });
     match own {
         Some(bytes) => bytes.to_vec(),
-        None => psd_thumbnail::composite_profile(doc).to_bytes().to_vec(),
+        None => distribution_profile(&psd_thumbnail::composite_profile(doc)),
     }
 }
 

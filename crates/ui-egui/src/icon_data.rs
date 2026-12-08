@@ -2,7 +2,7 @@
 
 use craft::ui::primitives::AppIcons;
 
-/// PhotoCraft's own icon set, registered by `icons::register`. The documents draw with
+/// Image Studio's own icon set, registered by `icons::register`. The documents draw with
 /// `stroke-width="2"`.
 pub static PHOTOCRAFT_ICONS: AppIcons = AppIcons::new("photocraft", Some(2.0), ICONS);
 
@@ -43,6 +43,7 @@ pub static ICONS: &[(&str, &[u8])] = &[
     ("rectangle-horizontal", include_bytes!("../../../assets/icons/rectangle-horizontal.svg")),
     ("rectangle-vertical", include_bytes!("../../../assets/icons/rectangle-vertical.svg")),
     ("redo-2", include_bytes!("../../../assets/icons/redo-2.svg")),
+    ("share", include_bytes!("../../../assets/icons/share.svg")),
     ("spirit-level", include_bytes!("../../../assets/icons/spirit-level.svg")),
     ("square-dashed", include_bytes!("../../../assets/icons/square-dashed.svg")),
     ("square-dashed-mouse-pointer", include_bytes!("../../../assets/icons/square-dashed-mouse-pointer.svg")),

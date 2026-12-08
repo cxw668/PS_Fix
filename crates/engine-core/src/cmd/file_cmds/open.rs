@@ -139,9 +139,9 @@ pub(crate) fn tag_exr_colorspace(s: &Session, name: &str, doc: &mut Document) {
     if !name.to_ascii_lowercase().ends_with(".exr") || !s.prefs.get().file_handling.exr_aces_cg {
         return;
     }
-    let linear = craft_cms::Builtin::LinearSrgb.profile().to_bytes();
+    let linear = crate::color_cmds::builtin_profile(craft_cms::Builtin::LinearSrgb).to_bytes();
     if doc.icc_profile.as_ref().map(|v| v.as_slice()) == Some(linear.as_slice()) {
-        doc.icc_profile = Some(craft_cms::Builtin::AcesCg.profile().to_bytes());
+        doc.icc_profile = Some(crate::color_cmds::builtin_profile(craft_cms::Builtin::AcesCg).to_bytes());
     }
 }
 
@@ -237,7 +237,7 @@ pub fn open_bytes_as_with_options(
 /// for any camera raw.
 const OPEN_AS_EXTRA: &[&str] = &["raw", "pdn", "ora", "xcf", "xcf.gz", "xcfgz", "kra", "krz", "psd", "psb", "psdt", "pcraft", "svg", "svgz", "pdf", "ai"];
 
-/// Whether `ext` (the `as` value of Open As) names a format PhotoCraft reads.
+/// Whether `ext` (the `as` value of Open As) names a format Image Studio reads.
 fn is_open_as_format(ext: &str) -> bool {
     let ext = ext.trim_start_matches('.').to_ascii_lowercase();
     let ext = ext.as_str();
@@ -261,7 +261,7 @@ pub(super) fn open_as(s: &mut Session, p: &Value) -> Result<Value> {
     if let Some(ext) = as_ext
         && !is_open_as_format(ext)
     {
-        return Err(EngineError::BadParams { cmd: "file.openAs".into(), msg: format!("\"as\" names no format PhotoCraft reads: {ext:?}") });
+        return Err(EngineError::BadParams { cmd: "file.openAs".into(), msg: format!("\"as\" names no format Image Studio reads: {ext:?}") });
     }
     let bytes = read_file(&path)?;
     let result = open_bytes_as_with_options(s, &path, &bytes, as_ext, Some(path.clone()), approve_high_memory)?;

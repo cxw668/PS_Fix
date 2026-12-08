@@ -92,7 +92,7 @@ fn every_arrange_entry_is_listed_once() {
     assert_eq!(&catalog[..10], &WITH_ICON.map(|(id, _)| id)[..], "and they are the menu's first ten entries");
 }
 
-/// Every icon is in PhotoCraft's icon set, so the row paints a glyph rather than nothing.
+/// Every icon is in Image Studio's icon set, so the row paints a glyph rather than nothing.
 #[test]
 fn every_layout_icon_is_registered() {
     crate::icons::register();

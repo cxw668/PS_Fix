@@ -1,5 +1,5 @@
 //! GIMP XCF import. `craft-xcf` owns XCF parsing, decompression and pixel decoding; this module
-//! maps its neutral document representation into PhotoCraft's model.
+//! maps its neutral document representation into Image Studio's model.
 
 #[cfg(test)]
 mod tests;
@@ -320,13 +320,13 @@ pub(crate) fn import(name: &str, bytes: &[u8], ctl: &Interrupt<'_>) -> Result<Im
             if icc.is_some() {
                 mapper.warnings.note("the linear-light image's own profile was replaced by linear gray");
             }
-            Some(craft_cms::builtin::linear_gray().to_bytes())
+            Some(crate::distribution_profile(craft_cms::builtin::linear_gray()).into())
         }
         (true, icc, _) => {
             if icc.is_some() {
                 mapper.warnings.note("the linear-light image's own profile was replaced by linear sRGB");
             }
-            Some(craft_cms::Builtin::LinearSrgb.profile().to_bytes())
+            Some(crate::distribution_profile(craft_cms::Builtin::LinearSrgb.profile()).into())
         }
         (false, Some(icc), _) => Some(Arc::new(icc)),
         (false, None, _) => None,
@@ -339,14 +339,14 @@ pub(crate) fn import(name: &str, bytes: &[u8], ctl: &Interrupt<'_>) -> Result<Im
     }
     if mapper.clipped_to_backdrop > 0 && document.layers.first().is_some_and(|l| !l.locks.transparency || l.is_group()) {
         mapper.warnings.note(&format!(
-            "{} layer(s) use a mode GIMP clips to the layers beneath; where those are transparent GIMP shows nothing and PhotoCraft shows the layer",
+            "{} layer(s) use a mode GIMP clips to the layers beneath; where those are transparent GIMP shows nothing and Image Studio shows the layer",
             mapper.clipped_to_backdrop
         ));
     }
     if !image.precision.linear && mapper.linear_compositing {
         mapper
             .warnings
-            .note("GIMP composites this image in linear light; PhotoCraft composites in gamma-encoded RGB, so blends and soft edges differ slightly");
+            .note("GIMP composites this image in linear light; Image Studio composites in gamma-encoded RGB, so blends and soft edges differ slightly");
     }
     if document.layers.is_empty() {
         mapper.warnings.note("the XCF file has no layers");

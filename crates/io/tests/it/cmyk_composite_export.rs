@@ -292,7 +292,11 @@ fn untagged_composite_embeds_coated_cmyk() {
     let image = document_to_image(&doc, &mut Vec::new()).unwrap();
 
     assert_eq!(image.layout(), ChannelLayout::Cmyk);
-    assert_eq!(image.icc.unwrap(), Builtin::CoatedCmyk.profile().to_bytes().as_slice());
+    let icc = image.icc.unwrap();
+    let profile = Profile::parse(&icc).unwrap();
+    assert!(profile.same_colors(Builtin::CoatedCmyk.profile()));
+    assert!(profile.description.starts_with("Image Studio Coated CMYK"));
+    assert!(!profile.copyright.contains("photocraft-cms"));
 }
 
 #[test]
