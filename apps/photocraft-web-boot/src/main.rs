@@ -1,4 +1,4 @@
-//! Starts Image Studio in the browser from compressed parts of its WebAssembly.
+//! Starts Image Editor in the browser from compressed parts of its WebAssembly.
 //!
 //! Static hosts cap the size of one file (Cloudflare Pages: 25 MiB), and the app's wasm is at
 //! that size. `packaging/web/package.sh` gzips it and cuts it into parts listed in
@@ -246,7 +246,7 @@ mod boot {
             held.push(chunk);
         }
         let Some(payload) = super::payload(&head) else {
-            let e = JsValue::from_str("the download is not Image Studio's WebAssembly");
+            let e = JsValue::from_str("the download is not Image Editor's WebAssembly");
             // Stops the rest of the download, which nothing will read.
             let _ = reader.cancel_with_reason(&e);
             return Err(e);
@@ -328,12 +328,12 @@ mod boot {
                     Ok(()) => return,
                     Err(e) => e,
                 };
-                web_sys::console::error_2(&JsValue::from_str("image-studio-web-boot: could not start Image Studio:"), &error);
+                web_sys::console::error_2(&JsValue::from_str("image-studio-web-boot: could not start Image Editor:"), &error);
                 let Some(&wait) = RETRY_AFTER.get(attempt) else {
-                    say("Image Studio couldn't be downloaded. Check your connection, then try again: ", true);
+                    say("Image Editor couldn't be downloaded. Check your connection, then try again: ", true);
                     return;
                 };
-                say("Loading Image Studio\u{2026} (the download failed, trying again)", false);
+                say("Loading Image Editor\u{2026} (the download failed, trying again)", false);
                 sleep(wait).await;
                 attempt += 1;
             }

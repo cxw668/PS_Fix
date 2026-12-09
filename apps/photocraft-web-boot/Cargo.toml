@@ -1,6 +1,6 @@
 [package]
 name = "photocraft-web-boot"
-description = "Starts Image Studio in the browser from compressed parts of its WebAssembly"
+description = "Starts Image Editor in the browser from compressed parts of its WebAssembly"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

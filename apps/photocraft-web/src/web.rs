@@ -145,7 +145,7 @@ pub fn start() {
         if let Some(el) = document.get_element_by_id("image_studio_loading") {
             match result {
                 Ok(()) => el.remove(),
-                Err(e) => el.set_inner_html(&format!("<p>Image Studio failed to start: {e:?}</p><p>A browser with WebGPU or WebGL2 is required.</p>")),
+                Err(e) => el.set_inner_html(&format!("<p>Image Editor failed to start: {e:?}</p><p>A browser with WebGPU or WebGL2 is required.</p>")),
             }
         }
     });
@@ -298,6 +298,17 @@ fn show_stopped(trap_message: &str) {
 
 fn query() -> String {
     web_sys::window().and_then(|w| w.location().search().ok()).unwrap_or_default()
+}
+
+/// Placeholder base URL of the host platform's DaVinci media API.
+/// The platform host will replace this with the real endpoint.
+const DAVINCI_API_BASE: &str = "https://api.platform.example.com";
+
+/// Extract `access_token` from the page URL query string.
+fn access_token() -> Option<String> {
+    let search = query();
+    let params: web_sys::UrlSearchParams = web_sys::UrlSearchParams::new_with_str(&search).ok()?;
+    params.get("access_token")
 }
 
 /// Reads the served font manifest, if the host has one, and lists its families in the font menus.
@@ -605,6 +616,10 @@ fn services(inbox: Inbox, place_inbox: PlaceInbox, cursor_pos: photocraft_ui_egu
         load_gpu_memo: None,
         save_gpu_memo: None,
         shader_compiler: None,
+        #[cfg(target_arch = "wasm32")]
+        platform_api_base: Some(DAVINCI_API_BASE.to_string()),
+        #[cfg(target_arch = "wasm32")]
+        access_token: access_token(),
         ..Default::default()
     }
 }
