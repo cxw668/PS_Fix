@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-  <title>Image Studio</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect x='4' y='4' width='120' height='120' rx='27' fill='%233d67d4'/%3E%3Cpath d='M64 25 105 48 64 71 23 48Z' fill='white'/%3E%3Cpath d='m28 61 36 20 36-20 9 6-45 25-45-25Z' fill='%2391e2d2'/%3E%3Cpath d='m28 76 36 20 36-20 9 6-45 25-45-25Z' fill='%23d8e7ff'/%3E%3C/svg%3E">
-  
-<script type="module">
-import init, * as bindings from './image-studio-web-d9debf7a6d13c403.js';
+  <title>Image Editor</title>
+  <link rel="icon" href="./aia-logo.png">
 
-const wasm = await init({ module_or_path: './image-studio-web-67cabe708a4d8da_bg.wasm' });
+<script type="module">
+import init, * as bindings from './image-studio-web-38efc5a7cbfa86d.js';
+
+const wasm = await init({ module_or_path: './image-studio-web-e2d7d482b710cb1_bg.wasm' });
 
 
 window.wasmBindings = bindings;
@@ -42,20 +42,20 @@ dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
   <noscript>
     <style>#image_studio_loading > p { display: none; }</style>
   </noscript>
-<link rel="modulepreload" href="./image-studio-web-d9debf7a6d13c403.js" crossorigin="anonymous" integrity="sha384-Q9pZ3vJGY18ID9C+yc/8f6y772brIa0W6QCWRmiH5S2fOqciHIXTTGma/kdrKTLH"><link rel="modulepreload" href="./snippets/eframe-d31a8450ea12dfc1/inline0.js" crossorigin="anonymous" integrity="sha384-uPZQ72BwgZ4v7Km6+UIFbkDDlt7ShGEsAVEHVN/+wZSGFhItJZB83iKMFQXauTSs"><link rel="preload" href="./image-studio-web-67cabe708a4d8da_bg.wasm" crossorigin="anonymous" integrity="sha384-12zv/efjWFxETYoIaiV3MoT/9Z1EcQV3Yix7AB/O4G/Czjvcvf60OQxICTvWbIbA" as="fetch" type="application/wasm"></head>
+<link rel="modulepreload" href="./image-studio-web-38efc5a7cbfa86d.js" crossorigin="anonymous" integrity="sha384-kYJ+M/iPjxZIX0S4eph6Vld6T38g5zs4M48gkof3QUQ5G6CnClFYavngiZHiwrPd"><link rel="modulepreload" href="./snippets/eframe-d31a8450ea12dfc1/inline0.js" crossorigin="anonymous" integrity="sha384-uPZQ72BwgZ4v7Km6+UIFbkDDlt7ShGEsAVEHVN/+wZSGFhItJZB83iKMFQXauTSs"><link rel="preload" href="./image-studio-web-e2d7d482b710cb1_bg.wasm" crossorigin="anonymous" integrity="sha384-zbyCtFtsMP7bWijVyXfiKiWS/8qclmU/g+mi6lkl8tq/wfEPEDCV/jbCVDe3x0Pw" as="fetch" type="application/wasm"></head>
 <body>
   <canvas id="image_studio_canvas"></canvas>
   <div id="image_studio_loading">
     <noscript>
-      <p>Image Studio needs JavaScript to run. Allow JavaScript for this site, then <a href="">Reload</a> to start.</p>
+      <p>Image Editor needs JavaScript to run. Allow JavaScript for this site, then <a href="">Reload</a> to start.</p>
     </noscript>
-    <p>Loading Image Studio&hellip;</p>
-    <p id="image_studio_stalled">This is taking longer than usual. If Image Studio doesn't start, its files may have failed to
+    <p>Loading Image Editor&hellip;</p>
+    <p id="image_studio_stalled">This is taking longer than usual. If Image Editor doesn't start, its files may have failed to
       download or come from a different version of this page. <a href="">Reload</a> to try again; the browser
       console lists what failed.</p>
   </div>
   <div id="image_studio_stopped" hidden role="alert">
-    <p><strong>Image Studio stopped.</strong></p>
+    <p><strong>Image Editor stopped.</strong></p>
     <p>Changes since the last save in this tab can't be recovered. <a href="">Reload</a> to start again.</p>
     <p id="image_studio_stopped_detail"></p>
   </div>
