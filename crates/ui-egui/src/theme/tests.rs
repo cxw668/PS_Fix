@@ -81,7 +81,7 @@ fn saved_ui_font_size_survives_first_frame_install() {
     let mut width = 0.0;
     ctx.run_ui(Default::default(), |ui| {
         assert!(medium_bound(ui.ctx()), "the installed stack reaches the second pass");
-        width = ui.painter().layout_no_wrap("Image Studio".into(), medium(13.0), Color32::WHITE).size().x;
+        width = ui.painter().layout_no_wrap("Image Editor".into(), medium(13.0), Color32::WHITE).size().x;
     })
     .textures_delta
     .clear();

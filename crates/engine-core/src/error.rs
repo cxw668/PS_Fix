@@ -86,8 +86,8 @@ fn memory_limit_for(is_wasm32: bool, is_32_bit: bool) -> BuildMemoryLimit {
 fn build_limit_scope(limit: BuildMemoryLimit) -> String {
     match limit {
         BuildMemoryLimit::Measured => " on this machine".to_owned(),
-        BuildMemoryLimit::Desktop32Bit => " on this machine. This 32-bit build of Image Studio can use at most 2 GiB of memory for a file, or less if the computer has less memory free. The 64-bit desktop version may be able to open it".to_owned(),
-        BuildMemoryLimit::FixedWeb => " of the browser version of Image Studio. A desktop version with a larger memory limit may be able to open it".to_owned(),
+        BuildMemoryLimit::Desktop32Bit => " on this machine. This 32-bit build of Image Editor can use at most 2 GiB of memory for a file, or less if the computer has less memory free. The 64-bit desktop version may be able to open it".to_owned(),
+        BuildMemoryLimit::FixedWeb => " of the browser version of Image Editor. A desktop version with a larger memory limit may be able to open it".to_owned(),
     }
 }
 

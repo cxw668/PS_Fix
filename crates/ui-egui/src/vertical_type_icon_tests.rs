@@ -17,7 +17,7 @@ fn the_type_tools_show_different_glyphs() {
     assert_ne!(tool_icon(Tool::VerticalType), tool_icon(Tool::Type));
 }
 
-/// The vertical glyph is Image Studio's own asset, not a catalog name, so the app set has to carry it:
+/// The vertical glyph is Image Editor's own asset, not a catalog name, so the app set has to carry it:
 /// an unregistered name paints nothing and only logs.
 #[test]
 fn the_vertical_glyph_is_an_app_icon() {

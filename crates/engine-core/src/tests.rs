@@ -183,7 +183,7 @@ fn file_new_tags_the_document_with_the_chosen_profile() {
     };
     let mut s = crate::session();
     s.execute("file.new", json!({"width": 4, "height": 4, "profile": "adobe-rgb-compat"})).unwrap();
-    assert_eq!(desc(&s), Some(craft_cms::Builtin::AdobeRgbCompat.description().replace("PhotoCraft", "Image Studio")));
+    assert_eq!(desc(&s), Some(craft_cms::Builtin::AdobeRgbCompat.description().replace("PhotoCraft", "Image Editor")));
     s.execute("file.new", json!({"width": 4, "height": 4, "mode": "cmyk", "profile": "coated-cmyk"})).unwrap();
     assert!(desc(&s).is_some());
     // The working space (the default, or asked for) leaves it as before.

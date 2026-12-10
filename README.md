@@ -1,10 +1,10 @@
-# Image Studio
+# Image Editor
 
 <p align="center">
-  <img src="assets/app-icon/image-studio-128.png" width="128" height="128" alt="Image Studio icon">
+  <img src="assets/app-icon/image-editor-128.png" width="128" height="128" alt="Image Editor icon">
 </p>
 
-Image Studio is a browser-based raster image editor written in Rust and compiled to WebAssembly. Image processing runs on the visitor's device; no server-side document store is required.
+Image Editor is a browser-based raster image editor written in Rust and compiled to WebAssembly. Image processing runs on the visitor's device; no server-side document store is required.
 
 ## Features
 
@@ -21,9 +21,9 @@ This is an early-stage editor, not a guarantee of complete compatibility with ev
 From the source root, with Docker installed:
 
 ```sh
-docker build --load -t image-studio-web:local .
-docker run -d --name image-studio-web --restart unless-stopped \
-  -p 8080:8080 image-studio-web:local
+docker build --load -t image-editor-web:local .
+docker run -d --name image-editor-web --restart unless-stopped \
+  -p 8080:8080 image-editor-web:local
 ```
 
 Open **http://localhost:8080/**. The container builds the browser application and serves it as a static site with NGINX. No database, GPU passthrough or document volume is required.
@@ -38,7 +38,7 @@ Install a current stable Rust toolchain, the `wasm32-unknown-unknown` target and
 packaging/web/package.sh
 ```
 
-The script writes `dist/release/image-studio-web-<version>.zip`. The archive contains a complete static site, including the small bootstrap loader and the application WebAssembly split into compressed parts. Upload the folder's contents to a static web host; no application server is needed.
+The script writes `dist/release/image-editor-web-<version>.zip`. The archive contains a complete static site, including the small bootstrap loader and the application WebAssembly split into compressed parts. Upload the folder's contents to a static web host; no application server is needed.
 
 See [web hosting instructions](packaging/web/README.md) for MIME types, caching, sub-path hosting, iframe embedding, optional fonts and browser storage limitations.
 
@@ -48,10 +48,14 @@ To check the unpacked app locally before packaging:
 cd apps/photocraft-web
 trunk build --release
 cd ../..
-python3 -m http.server 8765 --directory dist/web
+node service.mjs
 ```
 
-Open **http://localhost:8765/**, then open an image and export it to verify the deployment.
+Open **http://localhost:8080/**, then open an image and export it to verify the deployment.
+`service.mjs` needs only Node 18 or newer: it serves `dist/web` and reverse-proxies `/api/` the
+way the NGINX configuration does, so no local nginx is needed. The page reads `?env=dev|sit|uat|prd`
+and `?access_token=...` from its own URL; `?env` picks the API backend (prd when missing or
+unknown). Without the API, `python3 -m http.server 8765 --directory dist/web` also serves the editor.
 
 ## Browser requirements and storage
 
@@ -67,7 +71,7 @@ Files are opened through the browser picker and exported as downloads. Preferenc
 - `apps/photocraft-cli`: command-line and automation frontend.
 - `packaging/web/`: static-site packaging and hosting examples.
 
-These internal package and directory names are retained for build and data compatibility; the distributed application uses the Image Studio name.
+These internal package and directory names are retained for build and data compatibility; the distributed application uses the Image Editor name.
 
 ## Checks
 
@@ -83,6 +87,6 @@ The browser application should additionally be exercised in a real browser with 
 
 ## License and notices
 
-Image Studio is distributed under the existing dual license: [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. The original copyright and license notices are retained as required.
+Image Editor is distributed under the existing dual license: [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option. The original copyright and license notices are retained as required.
 
-Keep [NOTICE](NOTICE), [ATTRIBUTION.md](ATTRIBUTION.md), the license texts and bundled third-party license files with distributed copies. They contain the original copyright, asset provenance and dependency notices; the Image Studio branding does not replace or remove those legal notices.
+Keep [NOTICE](NOTICE), [ATTRIBUTION.md](ATTRIBUTION.md), the license texts and bundled third-party license files with distributed copies. They contain the original copyright, asset provenance and dependency notices; the Image Editor branding does not replace or remove those legal notices.

@@ -1,15 +1,15 @@
-//! Where Image Studio keeps its per-user data, resolved the same way by the desktop app and
+//! Where Image Editor keeps its per-user data, resolved the same way by the desktop app and
 //! `photocraft-cli` (which finds the app's agent connection file there, see [`crate::agent_link`]).
 //!
 //! In order:
 //! 1. `PHOTOCRAFT_CONFIG_DIR`, when set (tests, agents, custom setups).
 //! 2. **Portable mode** (#228): a marker file ([`PORTABLE_MARKERS`]) beside the executable puts
-//!    everything in `<exe dir>/Image StudioData`, so a portable copy on a USB stick leaves nothing in
+//!    everything in `<exe dir>/Image EditorData`, so a portable copy on a USB stick leaves nothing in
 //!    `%APPDATA%`. The Windows portable zip ships with `portable.txt`; the MSI doesn't. If that
 //!    folder can't be written (read-only medium, Program Files), the platform folder is used and
 //!    [`DataDir::warning`] says why.
-//! 3. The platform convention: macOS `~/Library/Application Support/Image Studio`, Windows
-//!    `%APPDATA%\Image Studio`, Linux `$XDG_CONFIG_HOME/image-studio` or `~/.config/image-studio`.
+//! 3. The platform convention: macOS `~/Library/Application Support/Image Editor`, Windows
+//!    `%APPDATA%\Image Editor`, Linux `$XDG_CONFIG_HOME/image-editor` or `~/.config/image-editor`.
 //!
 //! The desktop app's `app_dirs` resolves it once per process and adds the crash-recovery folder.
 
@@ -17,16 +17,16 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 /// Files beside the executable that switch on portable mode (either one; contents are ignored).
-pub const PORTABLE_MARKERS: [&str; 2] = ["portable.txt", "Image Studio.portable"];
+pub const PORTABLE_MARKERS: [&str; 2] = ["portable.txt", "Image Editor.portable"];
 /// The data folder created beside the executable in portable mode.
-pub const PORTABLE_DATA_DIR: &str = "Image StudioData";
+pub const PORTABLE_DATA_DIR: &str = "Image EditorData";
 
 /// How [`DataDir::dir`] was chosen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
     /// `PHOTOCRAFT_CONFIG_DIR`.
     Override,
-    /// `<exe dir>/Image StudioData`.
+    /// `<exe dir>/Image EditorData`.
     Portable,
     /// The platform's per-user config directory.
     Platform,
@@ -67,14 +67,14 @@ pub fn resolve(env: impl Fn(&str) -> Option<OsString>, exe_dir: Option<&Path>) -
 pub fn platform_dir(env: &impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     let home = env("HOME").filter(|h| !h.is_empty()).map(PathBuf::from);
     if cfg!(target_os = "macos") {
-        return home.map(|h| h.join("Library/Application Support/Image Studio"));
+        return home.map(|h| h.join("Library/Application Support/Image Editor"));
     }
     if cfg!(windows) {
-        return env("APPDATA").filter(|a| !a.is_empty()).map(|a| PathBuf::from(a).join("Image Studio"));
+        return env("APPDATA").filter(|a| !a.is_empty()).map(|a| PathBuf::from(a).join("Image Editor"));
     }
     // XDG requires absolute paths. With Windows handled above, a root is sufficient,
     // including on wasm where is_absolute does not recognize rooted paths.
-    env("XDG_CONFIG_HOME").map(PathBuf::from).filter(|x| x.has_root()).or_else(|| home.map(|h| h.join(".config"))).map(|c| c.join("image-studio"))
+    env("XDG_CONFIG_HOME").map(PathBuf::from).filter(|x| x.has_root()).or_else(|| home.map(|h| h.join(".config"))).map(|c| c.join("image-editor"))
 }
 
 /// The first portable marker file in `exe_dir`, if any.
@@ -122,7 +122,7 @@ mod tests {
     #[test]
     fn relative_xdg_config_home_is_ignored() {
         for xdg in ["relative/config", ".", "~/config"] {
-            for (home, expected) in [(Some("/home/test"), Some("/home/test/.config/image-studio")), (None, None), (Some(""), None)] {
+            for (home, expected) in [(Some("/home/test"), Some("/home/test/.config/image-editor")), (None, None), (Some(""), None)] {
                 let env = |key: &str| {
                     match key {
                         "HOME" => home,
@@ -139,10 +139,10 @@ mod tests {
     #[test]
     fn absolute_and_default_xdg_config_home_still_work() {
         for (xdg, home, expected) in [
-            (Some("/config"), Some("/home/test"), Some("/config/image-studio")),
-            (Some("/config"), None, Some("/config/image-studio")),
-            (None, Some("/home/test"), Some("/home/test/.config/image-studio")),
-            (Some(""), Some("/home/test"), Some("/home/test/.config/image-studio")),
+            (Some("/config"), Some("/home/test"), Some("/config/image-editor")),
+            (Some("/config"), None, Some("/config/image-editor")),
+            (None, Some("/home/test"), Some("/home/test/.config/image-editor")),
+            (Some(""), Some("/home/test"), Some("/home/test/.config/image-editor")),
             (None, None, None),
             (Some(""), None, None),
         ] {

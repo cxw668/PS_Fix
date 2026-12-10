@@ -83,7 +83,7 @@ pub const SHELL_COMMANDS: &[(&str, &str, &[&str], Option<&str>)] = &[
     ("window.previousDocument", "Previous Document", &[], Some("Ctrl+Shift+Tab")),
     ("edit.search", "Search…", &["Edit"], Some("Cmd+F")),
     ("help.systemInfo", "System Info…", &["Help"], None),
-    ("help.about", "About Image Studio", &["Help"], None),
+    ("help.about", "About Image Editor", &["Help"], None),
 ];
 
 /// The tools, in toolbar order: shortcut id (`tools.select.<tool>`), Photoshop's name for it

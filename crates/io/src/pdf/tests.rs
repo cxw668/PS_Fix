@@ -454,7 +454,7 @@ fn the_plates_are_described_in_xmp_with_their_ink_colour_and_solidity() {
     assert!(has(pdf, "/Type /Catalog /Pages 2 0 R /Metadata "), "the catalog points at the metadata stream");
     assert!(has(pdf, "/Type /Metadata /Subtype /XML /Length "), "an unfiltered XMP stream");
     let xmp = xmp_of(pdf);
-    assert!(xmp.contains("xmlns:issp=\"urn:image-studio:spot-plates:1.0\""), "{xmp}");
+    assert!(xmp.contains("xmlns:issp=\"urn:image-editor:spot-plates:1.0\""), "{xmp}");
     let lab = photocraft_color::convert::srgb_to_lab([0.2, 0.3, 0.4]);
     let want = format!(
         "<rdf:li rdf:parseType=\"Resource\">\n      <issp:index>0</issp:index>\n      <issp:name>Black (Ink) #1/ü &amp; &lt;x&gt;</issp:name>\n      <issp:labL>{:.2}</issp:labL>\n      <issp:labA>{:.2}</issp:labA>\n      <issp:labB>{:.2}</issp:labB>\n      <issp:srgb>#334D66</issp:srgb>\n      <issp:solidity>35</issp:solidity>\n     </rdf:li>",
@@ -573,7 +573,7 @@ fn unicode_text_over_a_photo_extracts_through_a_pdf_reader() {
     assert!(has(&pdf, "/Subtype /Image"));
     assert!(has(&pdf, "/Subtype /Type3"));
     assert!(has(&pdf, "/ToUnicode"));
-    assert!(has(&pdf, "/ImageStudioGlyphs"));
+    assert!(has(&pdf, "/ImageEditorGlyphs"));
     assert!(!has(&pdf, "/PhotoCraftUnicode"));
     assert_eq!(&stream_after(&pdf, "/Subtype /Image")[..3], &[51, 102, 153]);
     let content = String::from_utf8(stream_after(&pdf, "/Contents 4 0 R")).unwrap();

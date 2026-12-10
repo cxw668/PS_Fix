@@ -97,7 +97,7 @@ fn assert_rgb(route: &str, r: &ImportResult, left: [f32; 4], right: [f32; 4]) {
     assert_eq!((d.mode, d.depth), (ColorMode::Rgb, SampleType::F32), "{route}: mode and depth");
     let profile = craft_cms::Profile::parse(d.icc_profile.as_deref().unwrap()).unwrap();
     assert!(profile.same_colors(craft_cms::Builtin::LinearSrgb.profile()), "{route}: linear sRGB, not linear gray");
-    assert!(profile.description.contains("Image Studio"));
+    assert!(profile.description.contains("Image Editor"));
     assert_eq!(px(d, 4, 4), left, "{route}: left half");
     assert_eq!(px(d, 24, 4), right, "{route}: right half");
 }

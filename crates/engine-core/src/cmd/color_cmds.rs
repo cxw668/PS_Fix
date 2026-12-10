@@ -30,8 +30,8 @@ fn distribution_metadata(profile: &Profile) -> Profile {
     if !profile.description.contains("PhotoCraft") && !profile.copyright.contains("photocraft-cms") {
         return profile;
     }
-    profile.description = profile.description.replace("PhotoCraft", "Image Studio");
-    profile.copyright = profile.copyright.replace("photocraft-cms", "image-studio");
+    profile.description = profile.description.replace("PhotoCraft", "Image Editor");
+    profile.copyright = profile.copyright.replace("photocraft-cms", "image-editor");
     profile.with_encoded_bytes()
 }
 

@@ -1,11 +1,11 @@
-# Image Studio app icon
+# Image Editor app icon
 
-The Image Studio icon is an original three-layer mark on a rounded blue field. It represents stacked image layers without lettering or a third-party product symbol.
+The Image Editor icon is an original three-layer mark on a rounded blue field. It represents stacked image layers without lettering or a third-party product symbol.
 
 ## Files
 
-- `image-studio.svg`: scalable master, with a 128 × 128 view box.
-- `image-studio-128.png`: 128 × 128 RGBA render used by the application window and interface.
+- `image-editor.svg`: scalable master, with a 128 × 128 view box.
+- `image-editor-128.png`: 128 × 128 RGBA render used by the application window and interface.
 
 The WebAssembly pages embed the SVG as their favicon, so the deployed site needs no separate icon request.
 

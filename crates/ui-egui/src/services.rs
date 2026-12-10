@@ -617,6 +617,10 @@ pub struct Services {
     /// Base URL for the platform API (web only).
     #[cfg(target_arch = "wasm32")]
     pub platform_api_base: Option<String>,
+    /// The page URL's `env` field, `dev`, `sit`, `uat` or `prd`, selecting the platform API
+    /// backend (web only; the reverse proxy reads the same field on every API call).
+    #[cfg(target_arch = "wasm32")]
+    pub platform_env: Option<String>,
     /// Access token from the page URL query string (web only).
     #[cfg(target_arch = "wasm32")]
     pub access_token: Option<String>,

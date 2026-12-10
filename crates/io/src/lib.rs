@@ -111,8 +111,8 @@ pub use psd_import::{psd_to_document, psd_to_document_with};
 
 pub(crate) fn distribution_profile(profile: &craft_cms::Profile) -> Vec<u8> {
     let mut profile = profile.clone();
-    profile.description = profile.description.replace("PhotoCraft", "Image Studio");
-    profile.copyright = profile.copyright.replace("photocraft-cms", "image-studio");
+    profile.description = profile.description.replace("PhotoCraft", "Image Editor");
+    profile.copyright = profile.copyright.replace("photocraft-cms", "image-editor");
     profile.with_encoded_bytes().to_bytes().to_vec()
 }
 
@@ -1243,7 +1243,7 @@ fn export_stages_with_renderer(
     }
     if ext == "xcf" {
         return Err(IoError::Unsupported(
-            "XCF is GIMP's own format and Image Studio only opens it; save as .pcraft to keep the layers, or export a flat image".into(),
+            "XCF is GIMP's own format and Image Editor only opens it; save as .pcraft to keep the layers, or export a flat image".into(),
         ));
     }
     if ext == "ora" {

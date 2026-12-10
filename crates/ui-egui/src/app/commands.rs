@@ -221,7 +221,7 @@ impl PhotocraftApp {
                 }
             }
             Err(e) => {
-                if id == "file.scripts.imageProcessor" && e == "There were no source files that could be opened by Image Studio." {
+                if id == "file.scripts.imageProcessor" && e == "There were no source files that could be opened by Image Editor." {
                     crate::dialogs::alerts::alert(self, e.clone());
                 }
                 self.ui.status = refusal_status(e);
@@ -491,7 +491,7 @@ mod image_processor_empty_source_tests {
         crate::dialogs::confirm(&mut app, &ctx, id).unwrap();
         assert!(app.framework.dialogs.get_dyn(id).is_none());
         assert_eq!(crate::dialogs::alerts::alerts(&app).len(), 1);
-        assert_eq!(app.ui.status, "There were no source files that could be opened by Image Studio.");
+        assert_eq!(app.ui.status, "There were no source files that could be opened by Image Editor.");
         assert!(!output.exists());
     }
 }
