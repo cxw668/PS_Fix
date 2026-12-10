@@ -1,7 +1,7 @@
 //! The browser shell: web `Services`, drag-and-drop, and the eframe web runner.
 
 use photocraft_engine::actions_cmds::ActionsExt;
-use std::cell::Cell;
+use std::cell::Cell as StdCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -84,6 +84,9 @@ pub fn start() {
             }
         };
         let pen_target = canvas.clone();
+        // The shell places the gallery's DOM thumbnails against the canvas, in its own element.
+        let shell_canvas = canvas.clone();
+        let shell_document = document.clone();
         let runner = eframe::WebRunner::new();
         // After the runner's own panic handler, so the message is kept and the runner's handler
         // still runs (a panic aborts the module).
@@ -131,6 +134,14 @@ pub fn start() {
                     }
                     let unsaved = Arc::new(AtomicBool::new(false));
                     guard_unload(unsaved.clone());
+                    let overlays = match Overlays::new(&shell_document) {
+                        Ok(layer) => Some(layer),
+                        Err(error) => {
+                            // Without the layer the gallery still lists its rows, without pictures.
+                            log::warn!("image overlay layer: {error}");
+                            None
+                        }
+                    };
                     Ok(Box::new(WebShell {
                         app,
                         inbox,
@@ -142,6 +153,8 @@ pub fn start() {
                         ui_language: "",
                         actions_revision,
                         prefs_revision: None,
+                        canvas: shell_canvas,
+                        overlays,
                     }))
                 }),
             )
@@ -187,7 +200,7 @@ fn listen_pen(target: &web_sys::HtmlCanvasElement, feed: photocraft_ui_egui::sty
 
 /// The pointer in a drag over the page, in CSS pixels relative to the viewport (`clientX`,
 /// `clientY`): the last `dragover` or `drop` event's.
-type DragPos = Rc<Cell<Option<(f32, f32)>>>;
+type DragPos = Rc<StdCell<Option<(f32, f32)>>>;
 
 /// Follows files dragged over the canvas. eframe's drop events carry no pointer position and the
 /// page gets no pointer events during a drag, so this is where a drop lands: on the document's
@@ -298,6 +311,11 @@ fn show_stopped(trap_message: &str) {
     if let Some(el) = document.get_element_by_id("image_editor_stopped") {
         let _ = el.remove_attribute("hidden");
     }
+    // A DOM thumbnail would otherwise sit above the message: the module is gone and nothing will
+    // move it again.
+    if let Some(layer) = document.get_element_by_id("image_editor_overlays").and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok()) {
+        let _ = layer.style().set_property("display", "none");
+    }
 }
 
 fn query() -> String {
@@ -320,11 +338,16 @@ fn access_token() -> Option<String> {
 /// which the reverse proxy forwards to the backend the call's `X-Platform-Env` header selects)
 /// or an absolute URL on the platform (a generated image). On the site's own origin the page's
 /// `access_token` travels as `Authorization: Bearer …` and the `env` field as `X-Platform-Env`,
-/// which the proxy forwards; a media URL on another host of the platform carries its own
-/// authorisation, and gets no header of this page's (the proxy answers the preflight, and nothing
-/// else is sent).
-fn platform_call(request: photocraft_ui_egui::PlatformRequest, reply: photocraft_ui_egui::PlatformApiReply) {
+/// which the proxy forwards.
+///
+/// A generated image's absolute URL is on the platform's media host, whose answers a fetch cannot
+/// read (it sends no CORS headers). Its `/medagen/` path is answered on this site's own origin by
+/// the reverse proxy, so the call is made to that path ([`crate::media_path`]) and reads normally.
+fn platform_call(mut request: photocraft_ui_egui::PlatformRequest, reply: photocraft_ui_egui::PlatformApiReply) {
     use wasm_bindgen_futures::JsFuture;
+    if let Some(path) = crate::media_path(&request.url) {
+        request.url = path;
+    }
     let token = access_token();
     wasm_bindgen_futures::spawn_local(async move {
         let js = |e: wasm_bindgen::JsValue| format!("{e:?}");
@@ -436,6 +459,125 @@ async fn fetch_bytes(url: &str, integrity: Option<&str>) -> Result<Vec<u8>, Stri
     Ok(js_sys::Uint8Array::new(&body).to_vec())
 }
 
+/// The DOM layer the From DaVinci gallery's thumbnails are drawn on: an `<img>` element over the
+/// canvas at each rect the app reported in the last pass.
+///
+/// The platform's media host sends no CORS headers, so a fetch of an image cannot read its bytes;
+/// a browser `<img>` needs none. The layer takes no pointer events, so the rows keep their own
+/// selection, scrolling and keyboard focus.
+struct Overlays {
+    layer: web_sys::HtmlElement,
+    /// The images shown, by URL: one element per picture, so scrolling moves it rather than
+    /// loading it again.
+    images: HashMap<String, Cell>,
+}
+
+/// One picture's `<img>` and the cell that clips it to the list's visible part.
+struct Cell {
+    cell: web_sys::HtmlElement,
+    img: web_sys::HtmlElement,
+}
+
+impl Overlays {
+    /// The layer element for `document`, created when the page has none (the app's page and the
+    /// packaged boot page both start without one).
+    fn new(document: &web_sys::Document) -> Result<Self, String> {
+        let js = |e: wasm_bindgen::JsValue| format!("{e:?}");
+        if let Some(existing) = document.get_element_by_id("image_editor_overlays").and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok()) {
+            return Ok(Self { layer: existing, images: HashMap::new() });
+        }
+        let element: web_sys::HtmlElement = document.create_element("div").map_err(js)?.dyn_into().map_err(|_| "not an element")?;
+        element.set_id("image_editor_overlays");
+        let style = element.style();
+        for (property, value) in [
+            ("position", "absolute"),
+            ("inset", "0"),
+            ("overflow", "hidden"),
+            ("pointer-events", "none"),
+            ("z-index", "1"),
+            ("display", "none"),
+        ] {
+            style.set_property(property, value).map_err(js)?;
+        }
+        document.body().ok_or("the page has no body")?.append_child(&element).map_err(js)?;
+        Ok(Self { layer: element, images: HashMap::new() })
+    }
+
+    /// Draws `slots` (egui points in screen coordinates) as `<img>` elements over the canvas, and
+    /// removes the images no longer reported (the dialog closed, or their row out of view).
+    fn sync(&mut self, ctx: &egui::Context, canvas: &web_sys::HtmlCanvasElement, slots: &[photocraft_ui_egui::davinci_import::ThumbSlot]) {
+        // egui points, in CSS pixels: eframe's web runner maps a pointer the same way
+        // (`drag_pos_service` divides by the zoom factor).
+        let zoom = ctx.zoom_factor();
+        let base = canvas.get_bounding_client_rect();
+        let (left, top) = (base.left() as f32, base.top() as f32);
+        let mut seen = HashSet::new();
+        for slot in slots {
+            let rect = egui::Rect::from_min_max(egui::pos2(slot.rect[0], slot.rect[1]), egui::pos2(slot.rect[2], slot.rect[3]));
+            let clip = egui::Rect::from_min_max(egui::pos2(slot.clip[0], slot.clip[1]), egui::pos2(slot.clip[2], slot.clip[3]));
+            let visible = rect.intersect(clip);
+            if !(visible.width() > 0.0 && visible.height() > 0.0) {
+                continue;
+            }
+            seen.insert(slot.url.clone());
+            if !self.images.contains_key(&slot.url) {
+                match self.create_cell(&slot.url) {
+                    Ok(cell) => {
+                        self.images.insert(slot.url.clone(), cell);
+                    }
+                    Err(error) => {
+                        log::warn!("image overlay: {error}");
+                        continue;
+                    }
+                }
+            }
+            let Some(cell) = self.images.get(&slot.url) else { continue };
+            let px = |points: f32| format!("{}px", points * zoom);
+            let style = cell.cell.style();
+            style.set_property("left", &format!("{}px", left + visible.min.x * zoom)).ok();
+            style.set_property("top", &format!("{}px", top + visible.min.y * zoom)).ok();
+            style.set_property("width", &px(visible.width())).ok();
+            style.set_property("height", &px(visible.height())).ok();
+            // Inside the cell, the picture starts where the thumbnail's rect does.
+            let style = cell.img.style();
+            style.set_property("left", &px(rect.min.x - visible.min.x)).ok();
+            style.set_property("top", &px(rect.min.y - visible.min.y)).ok();
+            style.set_property("width", &px(rect.width())).ok();
+            style.set_property("height", &px(rect.height())).ok();
+        }
+        let stale: Vec<String> = self.images.keys().filter(|url| !seen.contains(*url)).cloned().collect();
+        for url in stale {
+            if let Some(cell) = self.images.remove(&url) {
+                cell.cell.remove();
+            }
+        }
+        self.layer.style().set_property("display", if seen.is_empty() { "none" } else { "block" }).ok();
+    }
+
+    /// A `<img>` in the cell that clips it, for `url`.
+    fn create_cell(&self, url: &str) -> Result<Cell, String> {
+        let js = |e: wasm_bindgen::JsValue| format!("{e:?}");
+        let document = self.layer.owner_document().ok_or("the overlay layer has no document")?;
+        let cell: web_sys::HtmlElement = document.create_element("div").map_err(js)?.dyn_into().map_err(|_| "not an element")?;
+        let img: web_sys::HtmlElement = document.create_element("img").map_err(js)?.dyn_into().map_err(|_| "not an element")?;
+        // Empty alt: the row's own label names the image, so a screen reader reads it once.
+        img.set_attribute("src", url).map_err(js)?;
+        img.set_attribute("alt", "").map_err(js)?;
+        img.set_attribute("draggable", "false").map_err(js)?;
+        let cell_style = cell.style();
+        for (property, value) in [("position", "absolute"), ("overflow", "hidden")] {
+            cell_style.set_property(property, value).map_err(js)?;
+        }
+        let image_style = img.style();
+        for (property, value) in [("position", "absolute"), ("object-fit", "cover"), ("user-select", "none")] {
+            image_style.set_property(property, value).map_err(js)?;
+        }
+        cell.append_child(&img).map_err(js)?;
+        self.layer.append_child(&cell).map_err(js)?;
+        Ok(Cell { cell, img })
+    }
+}
+
 /// Wraps the app to read dropped files asynchronously (browsers can't read them synchronously,
 /// so the app's own drop path can't handle them) and feed them through the inboxes.
 struct WebShell {
@@ -453,6 +595,11 @@ struct WebShell {
     prefs_revision: Option<u64>,
     /// The interface language whose served script font was last asked for.
     ui_language: &'static str,
+    /// The canvas the app draws on: the overlay layer positions its images against it.
+    canvas: web_sys::HtmlCanvasElement,
+    /// DOM `<img>` thumbnails over the canvas (the From DaVinci gallery's), and `None` when the
+    /// page would not take the layer.
+    overlays: Option<Overlays>,
 }
 
 impl WebShell {
@@ -522,6 +669,14 @@ impl WebShell {
             });
         }
         served_fonts::install(&mut self.app, ctx, arrived);
+    }
+
+    /// Places a DOM `<img>` at each thumbnail the last pass drew (the From DaVinci gallery), so a
+    /// picture on a host without CORS still shows. Runs after the pass, which recorded where.
+    fn place_overlays(&mut self, ctx: &egui::Context) {
+        if let Some(overlays) = &mut self.overlays {
+            overlays.sync(ctx, &self.canvas, self.app.image_overlays());
+        }
     }
 }
 
@@ -623,6 +778,7 @@ impl eframe::App for WebShell {
             });
         }
         self.app.ui_frame(ui, frame);
+        self.place_overlays(ui.ctx());
         self.save_presets(ui.ctx());
     }
 }

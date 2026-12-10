@@ -593,7 +593,7 @@ pub struct PhotocraftApp {
     /// The open-time re-develops (or their Camera Raw steps) running in the background, one per
     /// raw being opened.
     pub(crate) raw_redevelop: Vec<camera_raw_ui::Redevelop>,
-    /// File ▸ Import ▸ From DaVinci…'s requests, thumbnails and imports in flight
+    /// File ▸ Import ▸ From DaVinci…'s requests and imports in flight
     /// (`dialogs::davinci_import`).
     pub(crate) davinci: crate::dialogs::davinci_import::Shelf,
     /// Filter › Adaptive Wide Angle dialog (wide_angle_ui).

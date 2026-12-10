@@ -52,11 +52,13 @@ node service.mjs
 ```
 
 Open **http://localhost:8080/**, then open an image and export it to verify the deployment.
-`service.mjs` needs only Node 18 or newer: it serves `dist/web` and reverse-proxies `/api/` the
-way the NGINX configuration does, so no local nginx is needed. The page reads `?env=dev|sit|uat|prd`
-and `?access_token=...` from its own URL; the app carries `?env` on every API call as the
-`X-Platform-Env` header, which picks the API backend (prd when missing or unknown). Without the
-API, `python3 -m http.server 8765 --directory dist/web` also serves the editor.
+`service.mjs` needs only Node 18 or newer: it serves `dist/web` and reverse-proxies `/api/` and
+`/medagen/` the way the NGINX configuration does, so no local nginx is needed. The page reads
+`?env=dev|sit|uat|prd` and `?access_token=...` from its own URL; the app carries `?env` on every
+API call as the `X-Platform-Env` header, which picks the API backend (prd when missing or unknown).
+When the platform itself runs on this machine and shows this app in an iframe, add
+`--platform http://127.0.0.1:<port>`: both paths then go to that platform whatever `env` says.
+Without the API, `python3 -m http.server 8765 --directory dist/web` also serves the editor.
 
 ## Browser requirements and storage
 

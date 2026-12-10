@@ -50,6 +50,17 @@ fn platform_env(field: Option<&str>) -> Option<&'static str> {
     }
 }
 
+/// The site's own path for a platform image URL. The platform serves generated images on a media
+/// host (`https://<host>/medagen/…`) that sends no CORS headers, so a fetch of the absolute URL
+/// cannot read the bytes. The reverse proxy answers the same path under `/medagen/` on this
+/// site's origin, which the web shell requests instead. `None` for a URL outside `/medagen/`.
+#[cfg(any(target_arch = "wasm32", test))]
+fn media_path(url: &str) -> Option<String> {
+    let rest = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")).or_else(|| url.strip_prefix("//"))?;
+    let path = &rest[rest.find('/')?..];
+    path.starts_with("/medagen/").then(|| path.to_owned())
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn main() {
     eprintln!("image-editor-web only runs in the browser: build it with `trunk build --release` in apps/photocraft-web");
@@ -69,6 +80,23 @@ mod tests {
             assert_eq!(platform_env(Some(other)), None, "{other:?} names no backend");
         }
         assert_eq!(platform_env(None), None);
+    }
+
+    /// A generated image's URL points at the platform's media host, which a fetch cannot read
+    /// (no CORS). Its `/medagen/` path is requested on the site's own origin instead, which the
+    /// reverse proxy forwards; a URL outside that path is left alone.
+    #[test]
+    fn a_media_url_is_requested_from_its_own_origin_path() {
+        let platform = "https://medagen-u-apim.aiaazure.biz/medagen/u/api/media/resources/1";
+        assert_eq!(media_path(platform).as_deref(), Some("/medagen/u/api/media/resources/1"));
+        assert_eq!(
+            media_path("https://media.example/medagen/a.png?w=160").as_deref(),
+            Some("/medagen/a.png?w=160"),
+            "the query string travels with the path"
+        );
+        assert_eq!(media_path("https://example.invalid/other/1.png"), None, "outside /medagen/");
+        assert_eq!(media_path("https://example.invalid"), None, "no path at all");
+        assert_eq!(media_path("/medagen/already/relative"), None, "already on this origin");
     }
 
     /// A WebAssembly module that never downloads (or doesn't match the page) runs no Rust, so the

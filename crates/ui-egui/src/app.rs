@@ -265,6 +265,17 @@ impl PhotocraftApp {
     pub fn ctx(&self) -> &egui::Context {
         &self.ctx
     }
+
+    /// Where the From DaVinci gallery drew its visible thumbnails in the last pass, in egui points
+    /// in screen coordinates. The browser shell draws each as a DOM `<img>` over the canvas, since
+    /// the platform's media host sends no CORS headers for a fetch to read. Empty with no gallery
+    /// open.
+    pub fn image_overlays(&self) -> &[crate::dialogs::davinci_import::ThumbSlot] {
+        match self.framework.dialogs.get::<crate::dialogs::davinci_import::DaVinciImport>() {
+            Some(dialog) => &dialog.state.slots,
+            None => &[],
+        }
+    }
 }
 
 impl eframe::App for PhotocraftApp {

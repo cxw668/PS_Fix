@@ -74,6 +74,12 @@ stay intact.
 
 A request to `/api` without the trailing slash is redirected (308) to `/api/`.
 
+`/medagen/` is proxied the same way to the same backend: it is the platform's path for generated
+images, which File ▸ Import ▸ From DaVinci shows and imports. The browser asks for it on this
+site's origin (the media host the platform names sends no CORS headers, so a fetch of that URL
+could not read it), so NGINX forwards `/medagen/…` to `https://<backend>/medagen/…` with the
+`Host` header of the selected backend.
+
 ## Browser storage and files
 
 Editing and image processing run on the visitor's device. Open uses the browser file picker;
@@ -117,11 +123,13 @@ location /image-editor/ {
 ```
 
 For a local check without nginx, run `node service.mjs` in the repository root after the build: it
-serves `dist/web` on http://127.0.0.1:8080/, answers `/healthz`, and reverse-proxies `/api/` the
-way the NGINX configuration does, so a page opened with `?env=dev` works end to end. `--port`,
-`--host` and `--root` (or `PORT`, `HOST`, `ROOT`) change the defaults. A plain static server
-(`python3 -m http.server 8765` inside the built site directory) is enough when only the editor is
-needed; the page's platform API calls fail without `/api/`.
+serves `dist/web` on http://127.0.0.1:8080/, answers `/healthz`, and reverse-proxies `/api/` and
+`/medagen/` the way the NGINX configuration does, so a page opened with `?env=dev` works end to
+end. `--platform http://127.0.0.1:<port>` sends both paths to a platform running on this machine
+(the development setup, where the platform also serves this app in an iframe), ignoring `env`.
+`--port`, `--host` and `--root` (or `PORT`, `HOST`, `ROOT`) change the other defaults. A plain
+static server (`python3 -m http.server 8765` inside the built site directory) is enough when only
+the editor is needed; the page's platform API calls fail without `/api/`.
 
 ## Additional fonts
 

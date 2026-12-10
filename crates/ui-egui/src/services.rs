@@ -652,9 +652,10 @@ pub struct Services {
     #[cfg(target_arch = "wasm32")]
     pub save_prefs: Option<SaveTextFn>,
     /// The host platform's HTTP API (web only): File ▸ Import ▸ From DaVinci… lists generated
-    /// assets with it. The request goes to a path on the site's own origin, where the reverse
-    /// proxy forwards `/api/*` to the backend chosen from the call's `X-Platform-Env` header
-    /// (the web shell sets it from the page URL's `env` field).
+    /// assets and fetches the picked images with it. The request goes to a path on the site's own
+    /// origin (the listing's `/api/…`, an image's `/medagen/…`), where the reverse proxy forwards
+    /// it to the backend chosen from the call's `X-Platform-Env` header (the web shell sets it from
+    /// the page URL's `env` field).
     #[cfg(target_arch = "wasm32")]
     pub platform_api: Option<PlatformApiFn>,
     /// Access token from the page URL query string (web only), sent as `Authorization: Bearer …`.

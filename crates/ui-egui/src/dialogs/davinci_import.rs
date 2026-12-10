@@ -9,13 +9,19 @@
 //! Only the browser build can do this: the platform API and the token come from the page. On the
 //! desktop the menu item reports that instead of opening an empty gallery.
 //!
-//! The dialog owns the page it shows and the rows the user picked. [`Shelf`] (on the app,
-//! `PhotocraftApp::davinci`) holds the requests in flight, the decoded thumbnails and the images
-//! being imported; [`take`] starts what the dialog asks for, answers it, and hands an imported
-//! image to the app's inbox, which opens it exactly as a dropped file is opened.
+//! The dialog owns the page it shows, the rows the user picked and where it drew each visible
+//! thumbnail. [`Shelf`] (on the app, `PhotocraftApp::davinci`) holds the requests in flight and
+//! the images being imported; [`take`] starts what the dialog asks for, answers it, and hands an
+//! imported image to the app's inbox, which opens it exactly as a dropped file is opened.
+//!
+//! Thumbnails are not fetched: the platform's media host does not answer with CORS headers, so
+//! the bytes could not be read. The browser shell draws each visible row's thumbnail as a DOM
+//! `<img>` element over the canvas instead ([`ThumbSlot`]), which needs no CORS. Import still
+//! needs the bytes: the web shell fetches the image's `/medagen/` path on the site's own origin,
+//! which the reverse proxy forwards.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::cell::RefCell;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use craft::behavior::{DisplayOrder, ItemSource, Selection};
@@ -27,6 +33,7 @@ use craft::ui::layout_components::Row;
 use craft::ui::list::{List, ListRow, ThumbSize};
 use craft::ui::notices::{Notice, NoticeLayout};
 use craft::ui::patterns::form_dialogs::FormDialog;
+use craft::ui::text::TextField;
 use craft::theme::variant::Tone;
 use serde_json::{Value, json};
 
@@ -41,12 +48,6 @@ pub const LIST_PATH: &str = "/api/generated";
 /// How many assets one page holds.
 pub const PAGE_SIZE: u32 = 20;
 
-/// The largest side a gallery thumbnail is decoded to, in pixels.
-const THUMB_SIDE: usize = 160;
-
-/// The largest thumbnail response that is decoded; a larger one is skipped with a log line.
-const MAX_THUMB_BYTES: usize = 16 << 20;
-
 /// One generated image as the list shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Asset {
@@ -54,7 +55,8 @@ pub struct Asset {
     pub id: u64,
     /// The document's name: the record's title, else `Generated <id>`.
     pub title: String,
-    /// The image to fetch (an absolute URL on the platform's media host).
+    /// The image's URL (an absolute URL on the platform's media host): the thumbnail's `src`, and
+    /// the path part is what an import fetches.
     pub url: String,
     /// When it was generated, as the platform wrote it (`gmtCreated`).
     pub created: String,
@@ -115,6 +117,48 @@ fn asset_of(record: &Value) -> Option<Asset> {
     Some(Asset { id, title, url, created })
 }
 
+/// One visible row's thumbnail on screen, in egui points in screen coordinates.
+///
+/// The browser shell places a DOM `<img>` element at `rect`, clipped to `clip` (the list's
+/// scroll area), so the picture the platform serves shows without a fetch the media host would
+/// have to allow through CORS.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ThumbSlot {
+    /// The image's URL, as the platform gave it; the `<img>`'s `src`.
+    pub url: String,
+    /// The thumbnail's rect: `[min.x, min.y, max.x, max.y]`.
+    pub rect: [f32; 4],
+    /// The visible part of that rect (`[min.x, min.y, max.x, max.y]`), the list's clip.
+    pub clip: [f32; 4],
+}
+
+impl ThumbSlot {
+    /// A slot from the painter's thumbnail rect and clip.
+    pub fn new(url: String, rect: egui::Rect, clip: egui::Rect) -> Self {
+        Self {
+            url,
+            rect: [rect.min.x, rect.min.y, rect.max.x, rect.max.y],
+            clip: [clip.min.x, clip.min.y, clip.max.x, clip.max.y],
+        }
+    }
+}
+
+/// Whether `title` fuzzy-matches `query`: every query character appears in `title` in that
+/// order, ignoring case and whitespace. An empty query matches every title.
+pub fn matches(query: &str, title: &str) -> bool {
+    let mut hay = title.chars().flat_map(char::to_lowercase);
+    query
+        .chars()
+        .flat_map(char::to_lowercase)
+        .filter(|c| !c.is_whitespace())
+        .all(|needle| hay.by_ref().any(|h| h == needle))
+}
+
+/// The indices of `assets` whose title matches `query`, in the page's order.
+pub fn matching(query: &str, assets: &[Asset]) -> Vec<usize> {
+    assets.iter().enumerate().filter(|(_, a)| matches(query, &a.title)).map(|(at, _)| at).collect()
+}
+
 /// How the dialog's last request went.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Status {
@@ -128,34 +172,46 @@ pub enum Status {
 }
 
 /// What one opening of the gallery shows.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct State {
     pub page: AssetPage,
     pub status: Status,
     /// The page to ask for, once: the dialog sets it, [`take`] starts the request.
     pub requested: Option<u32>,
-    /// The decoded thumbnails by URL, for drawing ([`take`] fills them).
-    pub thumbs: HashMap<String, egui::TextureId>,
+    /// The search field: a fuzzy match on the titles, applied to the page shown.
+    pub query: String,
+    /// Where the rows' visible thumbnails are, for the browser shell's DOM layer (see
+    /// [`PhotocraftApp::image_overlays`]).
+    pub slots: Vec<ThumbSlot>,
 }
 
-/// The assets as the list's display order, keyed by record id.
-struct Assets<'a>(&'a [Asset]);
+/// The rows the list shows: the page's assets at the given indices, keyed by record id.
+struct Assets<'a> {
+    page: &'a [Asset],
+    shown: &'a [usize],
+}
+
+impl Assets<'_> {
+    fn asset(&self, at: usize) -> Option<&Asset> {
+        self.shown.get(at).and_then(|i| self.page.get(*i))
+    }
+}
 
 impl DisplayOrder<u64> for Assets<'_> {
     fn len(&self) -> usize {
-        self.0.len()
+        self.shown.len()
     }
 
     fn key(&self, at: usize) -> u64 {
-        self.0.get(at).map_or(0, |a| a.id)
+        self.asset(at).map_or(0, |a| a.id)
     }
 
     fn index_of(&self, key: &u64) -> Option<usize> {
-        self.0.iter().position(|a| a.id == *key)
+        self.shown.iter().position(|i| self.page.get(*i).is_some_and(|a| a.id == *key))
     }
 
     fn text(&self, at: usize) -> Option<Cow<'_, str>> {
-        self.0.get(at).map(|a| Cow::Borrowed(a.title.as_str()))
+        self.asset(at).map(|a| Cow::Borrowed(a.title.as_str()))
     }
 }
 
@@ -180,12 +236,15 @@ impl StackDialog for DaVinciImport {
 
     fn show(&mut self, ui: &mut egui::Ui, _stack: &DialogStack) -> Option<DialogResult<Vec<(String, String)>>> {
         // The pass edits these through the form's bindings; they go back on every path (a page turn
-        // keeps the thumbnails already decoded).
+        // starts empty; the search text carries over).
         let mut state = std::mem::take(&mut self.state);
         let mut selected = std::mem::take(&mut self.selected);
         let busy = matches!(state.status, Status::Loading);
         let mut go: Option<u32> = None;
         let mut activate: Option<u64> = None;
+        // Where the rows the list paints put their thumbnails: the painter runs only for visible
+        // rows, so this is every thumbnail the browser shell has to draw this pass.
+        let slots: RefCell<Vec<ThumbSlot>> = RefCell::new(Vec::new());
         let shown = FormDialog::new(tl!("From DaVinci"), Bind::bound(&mut state))
             .ok_label(tl!("Import"))
             .ok_enabled(!busy && !selected.items.is_empty())
@@ -211,20 +270,26 @@ impl StackDialog for DaVinciImport {
                         }
                     }
                 }
-                let assets = Assets(&state.page.assets);
-                let thumbs = &state.thumbs;
+                // The search narrows the page shown: the platform's listing has no name query.
+                TextField::search(tl!("Search images"), Bind::bound(&mut state.query)).id_salt("davinci-search").show(ui);
+                let matching = matching(&state.query, &state.page.assets);
+                if matches!(state.status, Status::Ready) && !state.page.assets.is_empty() && matching.is_empty() {
+                    Text::new(tl!("No generated images on this page match the search.")).show(ui);
+                }
+                let assets = Assets { page: &state.page.assets, shown: &matching };
+                let slots = &slots;
                 let list = List::<u64>::new(tl!("Generated images"))
                     .select(SelectMode::Multi)
                     .selection(Bind::bound(&mut selected))
                     .max_rows(PAGE_SIZE as u16)
                     .show_items(ui, &assets, &mut |key, _| {
-                        let asset = state.page.assets.iter().find(|a| a.id == *key);
+                        let asset = assets.page.iter().find(|a| a.id == *key);
                         let title = asset.map_or_else(|| key.to_string(), |a| a.title.clone());
                         let created = asset.map(|a| a.created.clone()).unwrap_or_default();
-                        let thumb = asset.and_then(|a| thumbs.get(&a.url).copied());
+                        let url = asset.map(|a| a.url.clone()).unwrap_or_default();
                         let row = ListRow::new(title).thumb(ThumbSize::Large, move |cx, rect| {
-                            if let Some(texture) = thumb {
-                                cx.picture(texture, rect, egui::Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0)), 0.0);
+                            if !url.is_empty() {
+                                slots.borrow_mut().push(ThumbSlot::new(url, rect, cx.painter.clip_rect()));
                             }
                         });
                         if created.is_empty() { row } else { row.trailing(created) }
@@ -254,8 +319,10 @@ impl StackDialog for DaVinciImport {
             });
         // The form's accepted value is the state as it stands; a cancelled one changes nothing.
         let answer = shown.accepted.as_ref().map(|accepted| picks(accepted, &selected));
+        state.slots = slots.into_inner();
         if let Some(page) = go {
-            state = State { status: Status::Loading, requested: Some(page), thumbs: state.thumbs, ..State::default() };
+            // A thumbnail's `<img>` keeps its URL: the shell keeps the elements by URL across pages.
+            state = State { status: Status::Loading, requested: Some(page), query: state.query, ..State::default() };
             selected = Selection::default();
         }
         self.state = state;
@@ -288,11 +355,14 @@ impl StackDialog for DaVinciImport {
                 Status::Failed(_) => "failed",
             },
             "assets": self.state.page.assets.iter().map(|a| json!({"id": a.id, "title": a.title, "url": a.url, "created": a.created})).collect::<Vec<_>>(),
+            "shown": matching(&self.state.query, &self.state.page.assets).iter().filter_map(|at| self.state.page.assets.get(*at).map(|a| a.id)).collect::<Vec<_>>(),
+            "query": self.state.query,
             "selected": self.selected.items,
         }))
     }
 
-    /// `page` opens another page's listing; `selected` picks the rows Import acts on.
+    /// `page` opens another page's listing; `query` narrows the rows by title; `selected` picks the
+    /// rows Import acts on.
     fn set_json_field(&mut self, ctx: &egui::Context, field: &str, value: Value) -> Result<(), String> {
         match field {
             "page" => {
@@ -301,9 +371,12 @@ impl StackDialog for DaVinciImport {
                     .and_then(|n| u32::try_from(n).ok())
                     .filter(|n| *n > 0)
                     .ok_or_else(|| format!("field `page` takes a page number from 1, got {value}"))?;
-                let thumbs = std::mem::take(&mut self.state.thumbs);
-                self.state = State { status: Status::Loading, requested: Some(page), thumbs, ..State::default() };
+                let query = std::mem::take(&mut self.state.query);
+                self.state = State { status: Status::Loading, requested: Some(page), query, ..State::default() };
                 self.selected = Selection::default();
+            }
+            "query" => {
+                self.state.query = value.as_str().ok_or_else(|| format!("field `query` takes a string, got {value}"))?.to_owned();
             }
             "selected" => {
                 let ids: Vec<u64> = value
@@ -326,9 +399,15 @@ pub fn missing_platform() -> &'static str {
     "From DaVinci reads the generated images of the host platform, which only the browser build has"
 }
 
-/// The picked rows as (document name, image URL), in the list's order.
+/// The picked rows as (document name, image URL), in the list's order. Only rows the search shows
+/// are picked: a row the user cannot see is not imported.
 fn picks(state: &State, selected: &Selection<u64>) -> Vec<(String, String)> {
-    state.page.assets.iter().filter(|a| selected.items.contains(&a.id)).map(|a| (a.title.clone(), a.url.clone())).collect()
+    matching(&state.query, &state.page.assets)
+        .iter()
+        .filter_map(|at| state.page.assets.get(*at))
+        .filter(|a| selected.items.contains(&a.id))
+        .map(|a| (a.title.clone(), a.url.clone()))
+        .collect()
 }
 
 /// Whether this build carries the platform API.
@@ -359,13 +438,6 @@ pub struct Shelf {
     listings: Vec<(u32, Receiver<Result<Vec<u8>, String>>)>,
     /// The listing page being fetched, so one request goes out at a time.
     listing_waiting: Option<u32>,
-    /// Thumbnail fetches in flight, by URL.
-    thumbs_in_flight: Vec<(String, Receiver<Result<Vec<u8>, String>>)>,
-    /// Thumbnail URLs that failed: not asked again while the page shows them, so a broken picture
-    /// does not spin a request every pass.
-    thumb_failures: std::collections::HashSet<String>,
-    /// Decoded thumbnails by URL; the handles keep their textures alive while the dialog shows them.
-    thumbnails: HashMap<String, egui::TextureHandle>,
     /// Images being fetched for import, by the document's name.
     imports: Vec<(String, Receiver<Result<Vec<u8>, String>>)>,
     /// Failures to report as notices.
@@ -376,7 +448,7 @@ pub struct Shelf {
 impl Shelf {
     /// Whether anything is waiting on the platform, for the caller's repaint scheduling.
     pub fn busy(&self) -> bool {
-        self.listing_waiting.is_some() || !self.thumbs_in_flight.is_empty() || !self.imports.is_empty()
+        self.listing_waiting.is_some() || !self.imports.is_empty()
     }
 }
 
@@ -398,32 +470,9 @@ fn request(_app: &mut PhotocraftApp, _url: String, _body: Option<String>) -> Opt
     None
 }
 
-/// Decodes an image to a thumbnail no larger than [`THUMB_SIDE`] on its longest side.
-fn thumbnail(bytes: &[u8], url: &str) -> Result<egui::ColorImage, String> {
-    use photocraft_codecs::{ChannelLayout, SampleType};
-    if bytes.len() > MAX_THUMB_BYTES {
-        return Err(format!("{url}: the thumbnail is larger than {MAX_THUMB_BYTES} bytes"));
-    }
-    let image = photocraft_codecs::decode(bytes).map_err(|e| format!("{url}: {e}"))?.convert(ChannelLayout::Rgba, SampleType::U8);
-    let (w, h) = (image.width() as usize, image.height() as usize);
-    if w == 0 || h == 0 {
-        return Err(format!("{url}: an empty image"));
-    }
-    let rgba = image.data();
-    let k = w.max(h).div_ceil(THUMB_SIDE).max(1);
-    let (tw, th) = (w.div_ceil(k), h.div_ceil(k));
-    let mut pixels = Vec::with_capacity(tw * th * 4);
-    for y in 0..th {
-        for x in 0..tw {
-            let at = ((y * k).min(h - 1) * w + (x * k).min(w - 1)) * 4;
-            pixels.extend_from_slice(&rgba[at..at + 4]);
-        }
-    }
-    Ok(egui::ColorImage::from_rgba_unmultiplied([tw, th], &pixels))
-}
-
-/// The result pump: starts the dialog's requests, answers its page, decodes thumbnails and opens
-/// the imported images.
+/// The result pump: starts the dialog's requests, answers its page and opens the imported images.
+/// (The thumbnails' positions are the dialog's own state, which the browser shell reads through
+/// [`PhotocraftApp::image_overlays`](crate::PhotocraftApp::image_overlays) after the pass.)
 pub(crate) fn take(app: &mut PhotocraftApp, ctx: &egui::Context) {
     // An import the dialog finished: fetch each picked image; the inbox opens it as a document.
     if let Some(DialogResult::Ok(picks)) = app.framework.dialogs.take::<DaVinciImport>() {
@@ -455,25 +504,6 @@ pub(crate) fn take(app: &mut PhotocraftApp, ctx: &egui::Context) {
         }
     }
 
-    // Thumbnails the page needs that are neither held nor on their way.
-    let mut wanted: Vec<String> = Vec::new();
-    if let Some(dialog) = app.framework.dialogs.get::<DaVinciImport>() {
-        for asset in &dialog.state.page.assets {
-            let known = app.davinci.thumbnails.contains_key(&asset.url)
-                || app.davinci.thumb_failures.contains(&asset.url)
-                || app.davinci.thumbs_in_flight.iter().any(|(url, _)| *url == asset.url);
-            if !known {
-                wanted.push(asset.url.clone());
-            }
-        }
-    }
-    for url in wanted {
-        match request(app, url.clone(), None) {
-            Some(rx) => app.davinci.thumbs_in_flight.push((url, rx)),
-            None => break,
-        }
-    }
-
     // The answers that arrived since the last pass.
     let mut listings = Vec::new();
     app.davinci.listings.retain(|(page, rx)| match rx.try_recv() {
@@ -498,34 +528,13 @@ pub(crate) fn take(app: &mut PhotocraftApp, ctx: &egui::Context) {
                     dialog.state.page = listing;
                     dialog.state.status = Status::Ready;
                     dialog.selected = Selection::default();
+                    // The rows are new: the thumbnails' positions are, too, on the next pass.
+                    dialog.state.slots.clear();
                 }
-                Err(error) => dialog.state.status = Status::Failed(error),
-            }
-        }
-    }
-
-    // The thumbnails and imports that arrived: taken out of the shelf first, so the answers can
-    // write the thumbnails, the errors and the inbox while nothing of the shelf is borrowed.
-    let mut arrived_thumbs = Vec::new();
-    app.davinci.thumbs_in_flight.retain(|(url, rx)| match rx.try_recv() {
-        Ok(answer) => {
-            arrived_thumbs.push((url.clone(), answer));
-            false
-        }
-        Err(TryRecvError::Empty) => true,
-        Err(TryRecvError::Disconnected) => false,
-    });
-    for (url, answer) in arrived_thumbs {
-        match answer.and_then(|bytes| thumbnail(&bytes, &url)) {
-            Ok(image) => {
-                let handle = ctx.load_texture(format!("davinci/{url}"), image, egui::TextureOptions::LINEAR);
-                app.davinci.thumbnails.insert(url, handle);
-            }
-            // A missing thumbnail is not worth a toast: the row still shows its title. Its URL is
-            // not asked again while the page shows it.
-            Err(error) => {
-                log::warn!("From DaVinci: {error}");
-                app.davinci.thumb_failures.insert(url);
+                Err(error) => {
+                    dialog.state.status = Status::Failed(error);
+                    dialog.state.slots.clear();
+                }
             }
         }
     }
@@ -547,12 +556,6 @@ pub(crate) fn take(app: &mut PhotocraftApp, ctx: &egui::Context) {
             },
             Err(error) => app.davinci.errors.push(format!("{name}: {error}")),
         }
-    }
-
-    // The dialog's thumbnails for its next pass.
-    let thumbs: HashMap<String, egui::TextureId> = app.davinci.thumbnails.iter().map(|(url, handle)| (url.clone(), handle.id())).collect();
-    if let Some(dialog) = app.framework.dialogs.get_mut::<DaVinciImport>() {
-        dialog.state.thumbs = thumbs;
     }
 
     for error in std::mem::take(&mut app.davinci.errors) {

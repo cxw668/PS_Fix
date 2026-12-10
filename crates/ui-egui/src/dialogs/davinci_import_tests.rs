@@ -1,5 +1,6 @@
-//! The platform answer's fields are read as the platform sends them, and an unusable answer is an
-//! error rather than an empty gallery (#15: never present a failure as success).
+//! The platform answer's fields are read as the platform sends them, an unusable answer is an
+//! error rather than an empty gallery (#15: never present a failure as success), and the search
+//! narrows the rows and the import alike.
 
 use super::*;
 
@@ -85,4 +86,39 @@ fn an_unusable_answer_is_an_error() {
     }
     let refusal = parse_page(br#"{"code":"401","message":"token expired"}"#).unwrap_err();
     assert!(refusal.contains("token expired"), "the platform's message is shown: {refusal}");
+}
+
+/// An asset with `title`, for the search tests.
+fn asset(id: u64, title: &str) -> Asset {
+    Asset { id, title: title.to_owned(), url: format!("https://example.invalid/{id}"), created: String::new() }
+}
+
+/// The search reads titles loosely: every typed character in order, ignoring case and spaces, so a
+/// half-remembered name still finds its row; a query in another order does not.
+#[test]
+fn the_search_matches_titles_fuzzily() {
+    assert!(matches("", "anything"), "an empty search shows every row");
+    assert!(matches("img", "Image 3"), "the query's characters appear in order");
+    assert!(matches("IMG", "image 3"), "letter case does not matter");
+    assert!(matches("i m g", "Image 3"), "spaces typed in the query are ignored");
+    assert!(!matches("mgi", "Image 3"), "the order is the query's");
+    assert!(!matches("z", "Image 3"), "a character the title lacks rules it out");
+}
+
+/// The search shows the rows it finds, and the import takes only rows both shown and picked: a row
+/// the search hides is not imported.
+#[test]
+fn the_search_narrows_the_rows_and_the_import() {
+    let assets = vec![asset(1, "Sunset"), asset(2, "Sunrise"), asset(3, "Portrait")];
+    let state = State {
+        page: AssetPage { assets, current: 1, pages: 1 },
+        status: Status::Ready,
+        query: "sun".to_owned(),
+        ..State::default()
+    };
+    let rows = matching(&state.query, &state.page.assets);
+    let shown_ids: Vec<u64> = rows.iter().map(|at| state.page.assets[*at].id).collect();
+    assert_eq!(shown_ids, vec![1, 2]);
+    let picked: Vec<String> = picks(&state, &Selection::new(vec![1, 3], None, None)).into_iter().map(|(name, _)| name).collect();
+    assert_eq!(picked, vec!["Sunset".to_owned()], "the hidden row is left out of the import");
 }
