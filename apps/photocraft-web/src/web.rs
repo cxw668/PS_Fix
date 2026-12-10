@@ -95,7 +95,10 @@ pub fn start() {
                 canvas,
                 options,
                 Box::new(move |cc| {
-                    PhotocraftApp::setup_context(&cc.egui_ctx, AppTheme::pro());
+                    // The stored appearance (Soft Light for a new browser); the first frame then
+                    // follows the preferences `with_context` loads. Saving a theme here would
+                    // overwrite the user's choice on every page load.
+                    PhotocraftApp::setup_context(&cc.egui_ctx, AppTheme::for_saved_prefs(stored_preferences().as_deref()));
                     let inbox: Inbox = Arc::default();
                     let place_inbox: PlaceInbox = Arc::default();
                     let served: Served = Arc::default();
@@ -118,7 +121,8 @@ pub fn start() {
                         );
                     }
                     listen_pen(&pen_target, app.stylus.feed.clone());
-                    app.set_theme(&cc.egui_ctx, AppTheme::pro());
+                    // The appearance is the loaded preferences' (Soft Light by default); forcing
+                    // `set_theme` here saved Pro (Dark) over the user's choice on every page load.
                     if let Some(rs) = cc.wgpu_render_state.clone()
                         && !force_cpu
                     {
@@ -312,12 +316,13 @@ fn access_token() -> Option<String> {
 }
 
 /// One platform API call: `POST` `url` with the JSON `body`, or `GET` it with no body. `url` is
-/// either a path on the site's own origin (`/api/generated`, which the reverse proxy forwards to
-/// the backend the `env` query field selects) or an absolute URL on the platform (a generated
-/// image). On the site's own origin the page's `access_token` travels as
-/// `Authorization: Bearer …`, which the proxy forwards; a media URL on another host of the
-/// platform carries its own authorisation, and gets no header of this page's (the proxy answers
-/// the preflight, and nothing else is sent).
+/// either a path on the site's own origin (`/api/generated`, a bare path with no query field,
+/// which the reverse proxy forwards to the backend the call's `X-Platform-Env` header selects)
+/// or an absolute URL on the platform (a generated image). On the site's own origin the page's
+/// `access_token` travels as `Authorization: Bearer …` and the `env` field as `X-Platform-Env`,
+/// which the proxy forwards; a media URL on another host of the platform carries its own
+/// authorisation, and gets no header of this page's (the proxy answers the preflight, and nothing
+/// else is sent).
 fn platform_call(request: photocraft_ui_egui::PlatformRequest, reply: photocraft_ui_egui::PlatformApiReply) {
     use wasm_bindgen_futures::JsFuture;
     let token = access_token();
@@ -337,8 +342,15 @@ fn platform_call(request: photocraft_ui_egui::PlatformRequest, reply: photocraft
                 }
                 None => init.set_method("GET"),
             }
-            if own_origin && let Some(token) = token.as_deref().filter(|t| !t.is_empty()) {
-                headers.set("Authorization", &format!("Bearer {token}")).map_err(js)?;
+            if own_origin {
+                if let Some(token) = token.as_deref().filter(|t| !t.is_empty()) {
+                    headers.set("Authorization", &format!("Bearer {token}")).map_err(js)?;
+                }
+                // The reverse proxy picks the backend from this header rather than a query
+                // field, so the call is a bare path the platform answers as it answers its own.
+                if let Some(env) = platform_env().as_deref().filter(|e| !e.is_empty()) {
+                    headers.set("X-Platform-Env", env).map_err(js)?;
+                }
             }
             init.set_headers_headers(&headers);
             let request = window.fetch_with_str_and_init(&request.url, &init);
@@ -671,8 +683,6 @@ fn services(inbox: Inbox, place_inbox: PlaceInbox, cursor_pos: photocraft_ui_egu
         shader_compiler: None,
         #[cfg(target_arch = "wasm32")]
         platform_api: Some(Box::new(platform_call)),
-        #[cfg(target_arch = "wasm32")]
-        platform_env: platform_env(),
         #[cfg(target_arch = "wasm32")]
         access_token: access_token(),
         ..Default::default()

@@ -186,6 +186,33 @@ palette_themes! {
 }
 
 impl AppTheme {
+    /// The theme the appearance preferences select, for a shell's first frame before the suite
+    /// and the settings store have been read: the slot of the appearance mode, shown in that
+    /// mode (`Auto` with no system reading shows the light slot). A slot naming a theme Image
+    /// Editor has no palette for, or one nothing saved, gives the mode's default palette.
+    pub fn for_interface(interface: &photocraft_engine::prefs::Interface, system: Option<egui::Theme>) -> Self {
+        use photocraft_engine::prefs::AppearanceMode;
+        let light = match interface.appearance_mode {
+            AppearanceMode::Light => true,
+            AppearanceMode::Dark => false,
+            AppearanceMode::Auto => system == Some(egui::Theme::Light),
+        };
+        let slot = if light { &interface.light_theme } else { &interface.dark_theme };
+        ThemeId::parse(slot)
+            .ok()
+            .and_then(|id| Self::palette(&id, !light))
+            .unwrap_or_else(|| if light { Self::pro_light() } else { Self::pro_medium() })
+    }
+
+    /// [`for_interface`](Self::for_interface) over preferences saved as JSON, `None` when nothing
+    /// was saved or the text isn't preferences: the appearance defaults (Soft Light).
+    pub fn for_saved_prefs(text: Option<&str>) -> Self {
+        let interface = text
+            .and_then(|text| photocraft_engine::prefs::parse_prefs_json(text).ok())
+            .map(|(saved, _)| saved.prefs.interface)
+            .unwrap_or_default();
+        Self::for_interface(&interface, None)
+    }
     /// The themes Image Editor has palettes for, in the order of its Appearance settings.
     pub fn all() -> [AppTheme; 14] {
         Palette::ALL.map(AppTheme::from)

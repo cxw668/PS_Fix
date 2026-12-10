@@ -58,7 +58,7 @@ choice!(TypeUnit { Points = "points", Pixels = "pixels", Millimeters = "mm" } de
 choice!(PointSize { PostScript = "postScript", Traditional = "traditional" } default PostScript);
 choice!(Interpolation { BicubicAutomatic = "bicubicAutomatic", Nearest = "nearestNeighbor", Bilinear = "bilinear", Bicubic = "bicubic", BicubicSmoother = "bicubicSmoother", BicubicSharper = "bicubicSharper", PreserveDetails = "preserveDetails" } default BicubicAutomatic);
 choice!(ColorPicker { Adobe = "adobe", System = "system" } default Adobe);
-choice!(AppearanceMode { Auto = "auto", Dark = "dark", Light = "light" } default Dark);
+choice!(AppearanceMode { Auto = "auto", Dark = "dark", Light = "light" } default Light);
 choice!(
     /// The interface density the Craft suite shares (Preferences › Interface › Size).
     UiDensity { Compact = "compact", Comfortable = "comfortable" } default Compact
@@ -405,8 +405,8 @@ impl Interface {
     /// system's mode is the shell's to read.
     pub fn shown_theme(&self) -> &str {
         match self.appearance_mode {
-            AppearanceMode::Light => &self.light_theme,
-            AppearanceMode::Dark | AppearanceMode::Auto => &self.dark_theme,
+            AppearanceMode::Light | AppearanceMode::Auto => &self.light_theme,
+            AppearanceMode::Dark => &self.dark_theme,
         }
     }
 

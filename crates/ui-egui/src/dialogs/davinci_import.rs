@@ -1,9 +1,9 @@
 //! File ▸ Import ▸ From DaVinci…: the host platform's generated images, opened as documents.
 //!
 //! The list comes from the platform's `POST /api/generated` (`generatedType: "IMAGE"`, newest
-//! first, `pageSize` per page). The page reads the backend from its URL's `env` field (`dev`,
-//! `sit`, `uat` or `prd`), which the reverse proxy uses to pick the backend host for every
-//! `/api/*` call, so this module asks the site's own origin and never names a backend. The page's
+//! first, `pageSize` per page) on the site's own origin as a bare path with no query field: the
+//! reverse proxy picks the backend host from the call's `X-Platform-Env` header, which the web
+//! shell sets from the page URL's `env` field (`dev`, `sit`, `uat` or `prd`). The page's
 //! `access_token` travels as `Authorization: Bearer …`.
 //!
 //! Only the browser build can do this: the platform API and the token come from the page. On the
@@ -79,16 +79,6 @@ pub fn body(page: u32) -> String {
         "generatedType": "IMAGE",
     })
     .to_string()
-}
-
-/// The listing's URL on the site's origin. The reverse proxy picks the backend from the request's
-/// own `env` query field, so the page's `env` rides on the call (the proxy's `prd` default applies
-/// when the page names none).
-pub fn list_url(env: Option<&str>) -> String {
-    match env.filter(|e| !e.is_empty()) {
-        Some(env) => format!("{LIST_PATH}?env={env}"),
-        None => LIST_PATH.to_owned(),
-    }
 }
 
 /// Reads the listing from the platform's answer:
@@ -408,19 +398,6 @@ fn request(_app: &mut PhotocraftApp, _url: String, _body: Option<String>) -> Opt
     None
 }
 
-/// The page URL's `env` field, carried on every platform call (the desktop has none).
-fn platform_env(app: &PhotocraftApp) -> Option<&str> {
-    #[cfg(target_arch = "wasm32")]
-    {
-        app.services.platform_env.as_deref()
-    }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let _ = app;
-        None
-    }
-}
-
 /// Decodes an image to a thumbnail no larger than [`THUMB_SIDE`] on its longest side.
 fn thumbnail(bytes: &[u8], url: &str) -> Result<egui::ColorImage, String> {
     use photocraft_codecs::{ChannelLayout, SampleType};
@@ -465,8 +442,9 @@ pub(crate) fn take(app: &mut PhotocraftApp, ctx: &egui::Context) {
         && app.davinci.listing_waiting.is_none()
     {
         app.davinci.listing_waiting = Some(page);
-        let url = list_url(platform_env(app));
-        match request(app, url, Some(body(page))) {
+        // A bare path: the reverse proxy picks the backend from the call's `X-Platform-Env`
+        // header, which the web shell set from the page's `env` field.
+        match request(app, LIST_PATH.to_owned(), Some(body(page))) {
             Some(rx) => app.davinci.listings.push((page, rx)),
             None => {
                 app.davinci.listing_waiting = None;

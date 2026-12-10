@@ -12,7 +12,8 @@
 //
 // URL fields, as in NGINX:
 //   /?env=dev|sit|uat|prd&access_token=...   selects the API backend; the app reads both.
-//   /api/...?env=dev                          proxies to that backend, Host and SNI included.
+//   /api/... with X-Platform-Env: dev         proxies to that backend, Host and SNI included;
+//   (the query `env` form still names a backend, for older callers).
 //
 // Static behaviour mirrors the NGINX site: hashed assets are immutable, index.html is
 // revalidated, a missing file is a real 404 (never an HTML fallback), and .wasm is served as
@@ -44,7 +45,8 @@ if (!Number.isInteger(PORT) || PORT < 1 || PORT > 65535) {
   process.exit(1);
 }
 
-// Same map as packaging/web/nginx.conf: the `env` query field picks the backend, prd by default.
+// Same map as packaging/web/nginx.conf: the `X-Platform-Env` header picks the backend, prd by
+// default (the query `env` field is the legacy form).
 const BACKENDS = {
   dev: 'https://mediagen-dev2.aiaazure.biz',
   sit: 'https://mediagen-sit2.aiaazure.biz',
@@ -125,7 +127,9 @@ async function proxy(req, res) {
     return;
   }
   const incoming = new URL(req.url, 'http://localhost');
-  const env = (incoming.searchParams.get('env') || '').trim().toLowerCase();
+  // The app carries the page's env as this header so its API call is a bare path; the query form
+  // is the legacy selector, kept for older callers.
+  const env = (req.headers['x-platform-env'] || incoming.searchParams.get('env') || '').trim().toLowerCase();
   const base = BACKENDS[env] ?? BACKENDS[DEFAULT_ENV];
   // The URI, query string and body pass through unchanged, as NGINX `proxy_pass` does.
   const target = new URL(base + incoming.pathname + incoming.search);
@@ -277,5 +281,5 @@ if (!(await stat(join(ROOT, 'index.html')).catch(() => null))) {
 
 server.listen(PORT, HOST, () => {
   console.log(`Image Editor dev server: http://${HOST}:${PORT}/  (root ${ROOT})`);
-  console.log(`/api/ proxies to ${BACKENDS[DEFAULT_ENV]} by default; ?env=dev|sit|uat|prd selects another backend.`);
+  console.log(`/api/ proxies to ${BACKENDS[DEFAULT_ENV]} by default; ?env=dev|sit|uat|prd (or the X-Platform-Env header) selects another backend.`);
 });

@@ -15,8 +15,8 @@
 //! `?webgl` forces the WebGL2 backend instead of WebGPU; `?free-mb=N` pretends only N MiB can be
 //! allocated, so the memory gates and the low-memory warning can be seen without gigabytes of
 //! images (diagnostics only). `?env=dev|sit|uat|prd` and `?access_token=...` are the host
-//! platform's fields: the page reads them at startup for platform API calls, and the reverse
-//! proxy picks the backend from the same `env` value.
+//! platform's fields: the page reads them, and the web shell carries `env` on every API call as
+//! the `X-Platform-Env` header, which the reverse proxy reads to pick the backend.
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 

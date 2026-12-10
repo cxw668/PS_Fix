@@ -17,6 +17,30 @@ fn text_sizes(ctx: &egui::Context) -> Vec<egui::Vec2> {
 }
 
 #[test]
+fn the_startup_theme_follows_the_saved_appearance_mode_and_slot() {
+    use photocraft_engine::prefs::{AppearanceMode, Interface};
+    // A new profile shows Soft Light, as its appearance defaults say.
+    let mut interface = Interface::default();
+    assert_eq!(AppTheme::for_interface(&interface, None), AppTheme::soft_light());
+    // The mode's slot decides both the theme and the mode shown.
+    interface.appearance_mode = AppearanceMode::Dark;
+    interface.dark_theme = "craft.pro".into();
+    assert_eq!(AppTheme::for_interface(&interface, None), AppTheme::pro());
+    // Auto takes the light slot in the light mode and the dark slot in the dark.
+    interface.appearance_mode = AppearanceMode::Auto;
+    assert_eq!(AppTheme::for_interface(&interface, Some(egui::Theme::Light)), AppTheme::soft_light());
+    assert_eq!(AppTheme::for_interface(&interface, Some(egui::Theme::Dark)), AppTheme::pro());
+}
+
+#[test]
+fn saved_preferences_pick_the_startup_theme_from_their_slot() {
+    let light = r#"{"interface": {"appearanceMode": "light", "lightTheme": "craft.pro"}}"#;
+    assert_eq!(AppTheme::for_saved_prefs(Some(light)), AppTheme::pro_light());
+    assert_eq!(AppTheme::for_saved_prefs(None), AppTheme::soft_light());
+    assert_eq!(AppTheme::for_saved_prefs(Some("not json")), AppTheme::soft_light());
+}
+
+#[test]
 fn ui_font_sizes_scale_shaping_and_row_height_without_accumulating() {
     let ctx = egui::Context::default();
     install_fonts(&ctx);

@@ -653,13 +653,10 @@ pub struct Services {
     pub save_prefs: Option<SaveTextFn>,
     /// The host platform's HTTP API (web only): File ▸ Import ▸ From DaVinci… lists generated
     /// assets with it. The request goes to a path on the site's own origin, where the reverse
-    /// proxy forwards `/api/*` to the backend the page URL's `env` field selects.
+    /// proxy forwards `/api/*` to the backend chosen from the call's `X-Platform-Env` header
+    /// (the web shell sets it from the page URL's `env` field).
     #[cfg(target_arch = "wasm32")]
     pub platform_api: Option<PlatformApiFn>,
-    /// The page URL's `env` field, `dev`, `sit`, `uat` or `prd`, selecting the platform API
-    /// backend (web only; the reverse proxy reads the same field on every API call).
-    #[cfg(target_arch = "wasm32")]
-    pub platform_env: Option<String>,
     /// Access token from the page URL query string (web only), sent as `Authorization: Bearer …`.
     #[cfg(target_arch = "wasm32")]
     pub access_token: Option<String>,

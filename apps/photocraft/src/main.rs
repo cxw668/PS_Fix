@@ -684,6 +684,9 @@ fn main() -> eframe::Result {
     let unclean_notice_shown = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let notice_shown_in_callback = unclean_notice_shown.clone();
     let nightly_session: nightly_session::Shared = std::sync::Arc::new(std::sync::Mutex::new(nightly_session));
+    // The appearance the saved preferences select, for the first frame before the settings
+    // store the app opens later is read: Soft Light for a new profile.
+    let startup_theme = photocraft_ui_egui::theme::AppTheme::for_interface(&saved.prefs.interface, None);
     // The app's exit hook is the controlled return on macOS, where every quit ends the process
     // inside AppKit's terminate (craft::quit) and `run_native` never returns. Elsewhere the
     // return path below finishes, as before.
@@ -726,7 +729,7 @@ fn main() -> eframe::Result {
             let session = Session::new();
             // Before the first pass: the one install of the craft runtime must see every pass from
             // the first (R71); the app then runs on that context.
-            PhotocraftApp::setup_window(&cc.egui_ctx, Default::default(), decision, services::config_dir().as_deref());
+            PhotocraftApp::setup_window(&cc.egui_ctx, startup_theme, decision, services::config_dir().as_deref());
             let mut app = PhotocraftApp::with_context(cc.egui_ctx.clone(), session, services);
             app.open_suite(&cc.egui_ctx);
             app.min_frame_ms = uncapped.then_some(1000.0 / 240.0);

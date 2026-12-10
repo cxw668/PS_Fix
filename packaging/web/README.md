@@ -54,9 +54,9 @@ location /image-editor/ {
 ## API reverse proxy
 
 The included NGINX configuration also reverse-proxies `/api/` to a backend chosen from the
-`env` query parameter of the request:
+`X-Platform-Env` header of the request (the `env` query parameter is the legacy selector):
 
-| URL field `env` | Backend host |
+| Header field `X-Platform-Env` | Backend host |
 |---|---|
 | `dev` (or unset/unknown) | `https://mediagen-dev2.aiaazure.biz` |
 | `sit` | `https://mediagen-sit2.aiaazure.biz` |
@@ -64,9 +64,10 @@ The included NGINX configuration also reverse-proxies `/api/` to a backend chose
 | `prd` | `https://mediagen.aiaazure.biz` |
 
 The web app reads the `env` field from its own URL (for example the page opened as
-`/?env=dev`) and forwards it on every API call, e.g. `fetch('/api/users?env=dev')`. NGINX then
-proxies `/api/users` to `https://mediagen-dev2.aiaazure.biz/api/users` with the proper `Host`
-header, SNI and CORS headers for any origin. Missing, empty or unknown `env` values select the
+`/?env=dev`) and carries it on every API call as the `X-Platform-Env` header, e.g.
+`fetch('/api/users', {headers: {'X-Platform-Env': 'dev'}})`, so the call itself is a bare path.
+NGINX then proxies `/api/users` to `https://mediagen-dev2.aiaazure.biz/api/users` with the proper
+`Host` header, SNI and CORS headers for any origin. Missing, empty or unknown values select the
 `prd` backend. POST bodies, other methods, statuses and headers pass through unchanged; the
 proxy only terminates TLS on the browser side, so cookies and auth headers sent by the backend
 stay intact.

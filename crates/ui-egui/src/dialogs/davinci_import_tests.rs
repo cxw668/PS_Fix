@@ -61,6 +61,15 @@ fn the_request_names_the_page_and_the_image_type() {
     assert_eq!(body["generatedType"], "IMAGE");
 }
 
+/// The listing is asked for as a bare path on the site's own origin: the reverse proxy picks the
+/// backend from the call's `X-Platform-Env` header, so no query field rides on the call to the
+/// platform's API.
+#[test]
+fn the_listing_call_is_a_bare_path_with_no_query() {
+    assert!(LIST_PATH.starts_with("/api/"), "the call stays on the site's own origin: {LIST_PATH}");
+    assert!(!LIST_PATH.contains('?'), "the call never carries env or anything else: {LIST_PATH}");
+}
+
 /// A refusal, a body that is not JSON and an answer without records are errors: none of them may
 /// read as an empty gallery.
 #[test]

@@ -503,6 +503,12 @@ impl Framework {
             None => mine.clone(),
         };
         if agreed != mine {
+            log::info!(
+                "theme: the Craft suite's selection replaces the preferences (mode {}, dark `{}`, light `{}`)",
+                agreed.mode.name(),
+                agreed.dark,
+                agreed.light
+            );
             session.edit_prefs(|p| {
                 p.interface.appearance_mode = agreed.mode;
                 p.interface.dark_theme = agreed.dark.clone();
