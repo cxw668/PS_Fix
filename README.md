@@ -59,7 +59,7 @@ Use a modern browser with WebGPU or WebGL2. HTTPS enables browser capabilities s
 
 Files are opened through the browser picker and exported as downloads. Preferences and presets use localStorage and IndexedDB. There is no server-side document storage or web autosave/crash recovery; save work before closing or reloading the page.
 
-## Source layout
+* [ ]  Source layout
 
 - `apps/photocraft-web`: browser frontend.
 - `apps/photocraft-web-boot`: compressed-part bootstrap loader.

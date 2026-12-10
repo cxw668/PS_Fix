@@ -614,6 +614,12 @@ pub struct Services {
     pub load_prefs: Option<LoadTextFn>,
     #[cfg(target_arch = "wasm32")]
     pub save_prefs: Option<SaveTextFn>,
+    /// Base URL for the platform API (web only).
+    #[cfg(target_arch = "wasm32")]
+    pub platform_api_base: Option<String>,
+    /// Access token from the page URL query string (web only).
+    #[cfg(target_arch = "wasm32")]
+    pub access_token: Option<String>,
     /// Load/save the bounded deterministic GPU compositor failure memo (native only).
     pub load_gpu_memo: Option<LoadTextFn>,
     pub save_gpu_memo: Option<SaveTextFn>,
