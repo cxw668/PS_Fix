@@ -7,9 +7,9 @@
   <link rel="icon" href="./aia-logo.png">
   
 <script type="module">
-import init, * as bindings from './image-editor-web-3efbaa90a84f0987.js';
+import init, * as bindings from './image-editor-web-c783d0ae3fcb23c6.js';
 
-const wasm = await init({ module_or_path: './image-editor-web-7c29389a44b03928_bg.wasm' });
+const wasm = await init({ module_or_path: './image-editor-web-26ff300276722ae4_bg.wasm' });
 
 
 window.wasmBindings = bindings;
@@ -42,7 +42,7 @@ dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
   <noscript>
     <style>#image_editor_loading > p { display: none; }</style>
   </noscript>
-<link rel="modulepreload" href="./image-editor-web-3efbaa90a84f0987.js" crossorigin="anonymous" integrity="sha384-ua8C2UJl95kPyhe0Z9HEJGUTbj6KPPlBnHUaxS2t8tjQLfczCXkpfmhtqeLJXu3n"><link rel="modulepreload" href="./snippets/eframe-d31a8450ea12dfc1/inline0.js" crossorigin="anonymous" integrity="sha384-uPZQ72BwgZ4v7Km6+UIFbkDDlt7ShGEsAVEHVN/+wZSGFhItJZB83iKMFQXauTSs"><link rel="preload" href="./image-editor-web-7c29389a44b03928_bg.wasm" crossorigin="anonymous" integrity="sha384-ML+R2c2l+yUiAZ1raYu1WO4E4cEqu5Yn3RByZYzySz97+fbdDtz7CY2yJAqsTaXU" as="fetch" type="application/wasm"></head>
+<link rel="modulepreload" href="./image-editor-web-c783d0ae3fcb23c6.js" crossorigin="anonymous" integrity="sha384-hm2cEYm/oa6LX3gui9VvvJZ0GH7Zk+ab5koIWvMGKRm5nIDGVxR4oj0Sp8aOp37c"><link rel="modulepreload" href="./snippets/eframe-d31a8450ea12dfc1/inline0.js" crossorigin="anonymous" integrity="sha384-uPZQ72BwgZ4v7Km6+UIFbkDDlt7ShGEsAVEHVN/+wZSGFhItJZB83iKMFQXauTSs"><link rel="preload" href="./image-editor-web-26ff300276722ae4_bg.wasm" crossorigin="anonymous" integrity="sha384-pLZJJuPZyBAwFFMzJJ4YVr1QNMAhflPkvQWlmC5SWTu9Lo6NDQv903vilC7nleAa" as="fetch" type="application/wasm"></head>
 <body>
   <canvas id="image_editor_canvas"></canvas>
   <div id="image_editor_loading">
