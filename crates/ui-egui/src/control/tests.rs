@@ -915,7 +915,7 @@ fn ui_set_theme_takes_ids_and_pre_id_names_and_refuses_unknown_themes() {
     let ctx = app.ctx().clone();
     for unknown in ["nope", "Not an id!"] {
         assert_eq!(call(&mut app, &ctx, "ui.set", json!({"theme": unknown}))["ok"], false, "{unknown}");
-        assert_eq!(app.ui.theme, AppTheme::pro_medium(), "{unknown}");
+        assert_eq!(app.ui.theme, AppTheme::soft_light(), "{unknown}");
     }
     for (name, shown) in [
         ("craft.studio", AppTheme::studio()),
@@ -989,6 +989,8 @@ fn an_unknown_slot_theme_shows_the_mode_default_without_resolving_each_frame() {
         crate::prefs_ui::sync_appearance(app, &ctx);
         changed
     };
+    // The default appearance is Light; this test exercises the dark slot's unknown-theme fallback.
+    crate::prefs_ui::cycle_appearance(&mut app, &ctx);
     assert_eq!(call(&mut app, &ctx, "ui.set", json!({"theme": "craft.pro"}))["ok"], true);
     assert_eq!(app.ui.theme, crate::theme::AppTheme::pro());
     app.run("prefs.set", json!({"values": {"interface.darkTheme": "user.deleted"}})).unwrap();

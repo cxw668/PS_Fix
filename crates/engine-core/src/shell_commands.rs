@@ -26,6 +26,10 @@ pub const SHELL_COMMANDS: &[(&str, &str, &[&str], Option<&str>)] = &[
     ("window.panel.window", "Open Panel in Own Window", &[], None),
     ("ui.dock", "Arrange Panels", &[], None),
     ("file.open", "Open…", &["File"], Some("Cmd+O")),
+    // File ▸ Import ▸ From DaVinci…: the browser build's gallery of the host platform's generated
+    // images. The shell serves it (it needs the page's platform API), so the engine knows only the
+    // id, for shortcuts, actions and the parity report.
+    ("file.import.fromDaVinci", "From DaVinci…", &["File", "Import"], None),
     ("file.save", "Save", &["File"], Some("Cmd+S")),
     ("file.saveAs", "Save As…", &["File"], Some("Cmd+Shift+S")),
     ("file.exit", "Exit", &["File"], Some("Cmd+Q")),

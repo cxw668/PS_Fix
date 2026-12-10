@@ -15,7 +15,8 @@ use crate::menus::is_live;
 /// load. [`is_live`] also counts a dozen desktop-only sources; those make an item live in the menu,
 /// not headless. Without a mark, an id the desktop serves as a panel, workspace or pointer tool is
 /// `no` with `reach: window` ([`desktop_window`]); any other is `unknown`.
-pub const HEADLESS: &[(&str, &str, &str, &str)] = &[];
+pub const HEADLESS: &[(&str, &str, &str, &str)] =
+    &[("file.import.fromDaVinci", "no", "window", "needs the browser page's platform API and access token")];
 
 /// Why a non-engine id needs a desktop window, when the desktop serves it as a panel, a workspace
 /// or a pointer tool.
@@ -94,7 +95,7 @@ impl HeadlessCounts {
 }
 
 /// Minimum number of live catalog items. Raise it when parity grows; never lower it.
-pub const FLOOR: usize = 663;
+pub const FLOOR: usize = 664;
 
 /// One top-level menu's coverage.
 #[derive(Clone, Debug, serde::Serialize)]

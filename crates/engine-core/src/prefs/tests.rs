@@ -103,10 +103,10 @@ fn home_recent_files_preference_defaults_on_persists_and_resets() {
 #[test]
 fn appearance_defaults_and_legacy_theme_migrate() {
     let p = Preferences::default();
-    // New users keep Photoshop's default; following the system is opt-in.
-    assert_eq!(p.interface.appearance_mode, AppearanceMode::Dark);
+    // New users get Soft Light; following the system is opt-in.
+    assert_eq!(p.interface.appearance_mode, AppearanceMode::Light);
     assert_eq!(p.interface.dark_theme, "craft.artcraft");
-    assert_eq!(p.interface.light_theme, "craft.pro");
+    assert_eq!(p.interface.light_theme, "craft.soft");
     for (theme, mode, dark, light) in
         [("pro", AppearanceMode::Dark, "craft.pro", "craft.pro"), ("classic", AppearanceMode::Light, "craft.artcraft", "craft.classic")]
     {

@@ -439,9 +439,9 @@ impl Interface {
 impl Default for Interface {
     fn default() -> Self {
         Self {
-            appearance_mode: AppearanceMode::Dark,
+            appearance_mode: AppearanceMode::Light,
             dark_theme: "craft.artcraft".into(),
-            light_theme: "craft.pro".into(),
+            light_theme: "craft.soft".into(),
             favorite_themes: Vec::new(),
             density: UiDensity::Compact,
             canvas_color: CanvasColor::Default,

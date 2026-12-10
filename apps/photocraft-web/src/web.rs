@@ -306,13 +306,57 @@ fn query_params() -> Option<web_sys::UrlSearchParams> {
     web_sys::UrlSearchParams::new_with_str(&query()).ok()
 }
 
-/// Placeholder base URL of the host platform's DaVinci media API.
-/// The platform host will replace this with the real endpoint.
-const DAVINCI_API_BASE: &str = "https://api.platform.example.com";
-
 /// Extract `access_token` from the page URL query string.
 fn access_token() -> Option<String> {
     query_params()?.get("access_token")
+}
+
+/// One platform API call: `POST` `url` with the JSON `body`, or `GET` it with no body. `url` is
+/// either a path on the site's own origin (`/api/generated`, which the reverse proxy forwards to
+/// the backend the `env` query field selects) or an absolute URL on the platform (a generated
+/// image). On the site's own origin the page's `access_token` travels as
+/// `Authorization: Bearer …`, which the proxy forwards; a media URL on another host of the
+/// platform carries its own authorisation, and gets no header of this page's (the proxy answers
+/// the preflight, and nothing else is sent).
+fn platform_call(request: photocraft_ui_egui::PlatformRequest, reply: photocraft_ui_egui::PlatformApiReply) {
+    use wasm_bindgen_futures::JsFuture;
+    let token = access_token();
+    wasm_bindgen_futures::spawn_local(async move {
+        let js = |e: wasm_bindgen::JsValue| format!("{e:?}");
+        let answer = async {
+            let window = web_sys::window().ok_or("no window")?;
+            let own_origin = request.url.starts_with('/');
+            let init = web_sys::RequestInit::new();
+            init.set_mode(if own_origin { web_sys::RequestMode::SameOrigin } else { web_sys::RequestMode::Cors });
+            let headers = web_sys::Headers::new().map_err(js)?;
+            match &request.body {
+                Some(body) => {
+                    init.set_method("POST");
+                    init.set_body(&wasm_bindgen::JsValue::from_str(body));
+                    headers.set("Content-Type", "application/json").map_err(js)?;
+                }
+                None => init.set_method("GET"),
+            }
+            if own_origin && let Some(token) = token.as_deref().filter(|t| !t.is_empty()) {
+                headers.set("Authorization", &format!("Bearer {token}")).map_err(js)?;
+            }
+            init.set_headers_headers(&headers);
+            let request = window.fetch_with_str_and_init(&request.url, &init);
+            let response: web_sys::Response = JsFuture::from(request).await.map_err(js)?.dyn_into().map_err(|_| "not a Response".to_string())?;
+            let body = JsFuture::from(response.array_buffer().map_err(js)?).await.map_err(js)?;
+            let bytes = js_sys::Uint8Array::new(&body).to_vec();
+            if !response.ok() {
+                // The platform answers a refusal with a JSON body saying why; show a readable part
+                // of it beside the status.
+                let text = String::from_utf8_lossy(&bytes);
+                let detail: String = text.chars().take(200).collect();
+                return Err(format!("HTTP {} {detail}", response.status()));
+            }
+            Ok(bytes)
+        }
+        .await;
+        reply.send(answer);
+    });
 }
 
 /// The platform API backend the page URL's `env` field selects.
@@ -626,7 +670,7 @@ fn services(inbox: Inbox, place_inbox: PlaceInbox, cursor_pos: photocraft_ui_egu
         save_gpu_memo: None,
         shader_compiler: None,
         #[cfg(target_arch = "wasm32")]
-        platform_api_base: Some(DAVINCI_API_BASE.to_string()),
+        platform_api: Some(Box::new(platform_call)),
         #[cfg(target_arch = "wasm32")]
         platform_env: platform_env(),
         #[cfg(target_arch = "wasm32")]

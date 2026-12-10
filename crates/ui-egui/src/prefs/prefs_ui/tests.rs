@@ -298,9 +298,9 @@ fn darken_and_lighten_interface_step_through_photoshops_brightnesses_and_stop_at
     let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), crate::Services::default());
     let ctx = app.ctx().clone();
     sync_appearance(&mut app, &ctx);
-    assert_eq!(app.ui.theme, AppTheme::pro_medium(), "Photoshop's default brightness");
+    assert_eq!(app.ui.theme, AppTheme::soft_light(), "Soft Light is the default appearance");
     let press = |app: &mut PhotocraftApp, id: &str| crate::menus::invoke(app, &ctx, id, json!({})).unwrap();
-    for expected in [AppTheme::pro_light_gray(), AppTheme::pro_light(), AppTheme::pro_light()] {
+    for expected in [AppTheme::pro_light(), AppTheme::pro_light()] {
         press(&mut app, "view.lightenInterface");
         assert_eq!(app.ui.theme, expected);
     }

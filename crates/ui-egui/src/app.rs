@@ -190,6 +190,7 @@ impl PhotocraftApp {
             raw_reply: None,
             raw_shelf: Vec::new(),
             raw_redevelop: Vec::new(),
+            davinci: Default::default(),
             wide_angle: None,
             color_picker_live: Vec::new(),
             after_transform_commit: None,

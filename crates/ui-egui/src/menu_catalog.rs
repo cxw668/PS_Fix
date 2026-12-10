@@ -71,6 +71,7 @@ pub static CATALOG: &[(&[&str], &str, Option<&str>, &str)] = &[
     (&["File", "Import"], "Video Frames to Layers…", None, "file.import.videoFramesToLayers"),
     (&["File", "Import"], "Notes…", None, "file.import.notes"),
     (&["File", "Import"], "WIA Support…", None, "file.import.wiaSupport"),
+    (&["File", "Import"], "From DaVinci…", None, "file.import.fromDaVinci"),
     (&["File"], "---", None, "---"),
     (&["File"], "File Info…", Some("Cmd+Alt+Shift+I"), "file.fileInfo"),
     (&["File"], "---", None, "---"),

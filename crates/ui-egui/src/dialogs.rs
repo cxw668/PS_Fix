@@ -520,6 +520,7 @@ pub(crate) const TAKERS: &[fn(&mut PhotocraftApp, &egui::Context)] = &[
     new_guide_ui::take,
     export_dialog::take,
     file_ui::take,
+    davinci_import::take,
     format_prompts::take,
     pattern_fill_ui::take,
     fill_script_ui::take,
@@ -822,6 +823,7 @@ pub(crate) mod conditional_mode_change_dialog;
 pub(crate) mod contact_sheet_ui;
 pub mod count_group_name_ui;
 pub mod credits;
+pub mod davinci_import;
 pub mod dds_options_ui;
 pub mod delete_layer_prompt;
 pub mod discard_ui;

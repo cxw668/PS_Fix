@@ -140,6 +140,7 @@ pub use dialogs::color_range_ui;
 pub use dialogs::color_table_ui;
 pub use dialogs::count_group_name_ui;
 pub use dialogs::credits;
+pub use dialogs::davinci_import;
 pub use dialogs::dds_options_ui;
 pub use dialogs::delete_layer_prompt;
 pub use dialogs::discard_ui;
@@ -253,6 +254,8 @@ pub use services::{
     PrimaryDownFn, RecoverFn, Recoverable, RightButtonDownFn, SameFileFn, SaveFileFn, SaveTextFn, Services, SystemThemeFn, TabletPollFn, WindowFrameFn,
     WriteFn,
 };
+#[cfg(target_arch = "wasm32")]
+pub use services::{PlatformApiFn, PlatformApiReply, PlatformRequest};
 pub(crate) use services::{opaque_layer, saves_flat_in_place};
 pub use text::cjk_fonts;
 pub use text::direction;
@@ -590,6 +593,9 @@ pub struct PhotocraftApp {
     /// The open-time re-develops (or their Camera Raw steps) running in the background, one per
     /// raw being opened.
     pub(crate) raw_redevelop: Vec<camera_raw_ui::Redevelop>,
+    /// File ▸ Import ▸ From DaVinci…'s requests, thumbnails and imports in flight
+    /// (`dialogs::davinci_import`).
+    pub(crate) davinci: crate::dialogs::davinci_import::Shelf,
     /// Filter › Adaptive Wide Angle dialog (wide_angle_ui).
     pub(crate) wide_angle: Option<wide_angle_ui::WideAngleApp>,
     /// What each open Color Picker's live target was when it opened, to put back on Cancel
