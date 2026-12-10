@@ -436,6 +436,43 @@ pub type Inbox = std::sync::Arc<std::sync::Mutex<Vec<(String, Vec<u8>)>>>;
 /// Shared queue of browser canvas drops with the document captured at the drop event.
 pub type PlaceInbox = std::sync::Arc<std::sync::Mutex<Vec<(photocraft_doc::DocId, String, Vec<u8>)>>>;
 
+/// A request to the host platform's HTTP API, answered asynchronously.
+#[cfg(target_arch = "wasm32")]
+pub struct PlatformRequest {
+    /// A path on the site's origin (`/api/generated`), which the reverse proxy forwards to the
+    /// backend the page URL's `env` field selects, or an absolute URL of the same platform (a
+    /// generated image). The access token is sent only to the site's own origin.
+    pub url: String,
+    /// The JSON body of a POST; `None` reads `url` with GET.
+    pub body: Option<String>,
+}
+
+/// Answers a [`PlatformRequest`].
+#[cfg(target_arch = "wasm32")]
+pub type PlatformApiFn = Box<dyn FnMut(PlatformRequest, PlatformApiReply)>;
+
+/// The reply of a [`PlatformApiFn`]: the response body's bytes, or why the request failed.
+#[cfg(target_arch = "wasm32")]
+pub struct PlatformApiReply {
+    tx: std::sync::mpsc::Sender<Result<Vec<u8>, String>>,
+    ctx: egui::Context,
+}
+
+#[cfg(target_arch = "wasm32")]
+impl PlatformApiReply {
+    /// A reply that wakes `ctx` when it is answered.
+    pub fn new(ctx: egui::Context) -> (Self, std::sync::mpsc::Receiver<Result<Vec<u8>, String>>) {
+        let (tx, rx) = std::sync::mpsc::channel();
+        (PlatformApiReply { tx, ctx }, rx)
+    }
+
+    /// Answers the request. An answer after the app stopped waiting is dropped.
+    pub fn send(self, answer: Result<Vec<u8>, String>) {
+        let _ = self.tx.send(answer);
+        self.ctx.request_repaint();
+    }
+}
+
 /// Read the saved preferences text (`None` when there is none yet).
 pub type LoadTextFn = Box<dyn FnMut() -> Option<String>>;
 
@@ -614,14 +651,16 @@ pub struct Services {
     pub load_prefs: Option<LoadTextFn>,
     #[cfg(target_arch = "wasm32")]
     pub save_prefs: Option<SaveTextFn>,
-    /// Base URL for the platform API (web only).
+    /// The host platform's HTTP API (web only): File ▸ Import ▸ From DaVinci… lists generated
+    /// assets with it. The request goes to a path on the site's own origin, where the reverse
+    /// proxy forwards `/api/*` to the backend the page URL's `env` field selects.
     #[cfg(target_arch = "wasm32")]
-    pub platform_api_base: Option<String>,
+    pub platform_api: Option<PlatformApiFn>,
     /// The page URL's `env` field, `dev`, `sit`, `uat` or `prd`, selecting the platform API
     /// backend (web only; the reverse proxy reads the same field on every API call).
     #[cfg(target_arch = "wasm32")]
     pub platform_env: Option<String>,
-    /// Access token from the page URL query string (web only).
+    /// Access token from the page URL query string (web only), sent as `Authorization: Bearer …`.
     #[cfg(target_arch = "wasm32")]
     pub access_token: Option<String>,
     /// Load/save the bounded deterministic GPU compositor failure memo (native only).

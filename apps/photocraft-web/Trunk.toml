@@ -5,6 +5,10 @@ dist = "../../dist/web"
 public_url = "./"
 filehash = true
 
+# The page's favicon (index.html links ./aia-logo.png): Trunk copies it into the dist root.
+[resources]
+data = ["aia-logo.png"]
+
 [serve]
 addresses = ["127.0.0.1"]
 port = 8765

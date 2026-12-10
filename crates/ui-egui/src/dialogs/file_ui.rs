@@ -72,6 +72,7 @@ pub fn invoke(app: &mut PhotocraftApp, ctx: &egui::Context, id: &str, params: &V
         "file.scripts.scriptEventsManager" => Ok(opened(crate::dialogs::file_forms::open_script_events(app))),
         "file.package" => Ok(opened(crate::dialogs::file_forms::open_package(app))),
         "file.export.pathsToIllustrator" => Ok(opened(crate::dialogs::file_forms::open_paths_to_file(app))),
+        "file.import.fromDaVinci" => crate::dialogs::davinci_import::open(app).map(opened),
         _ => return None,
     })
 }

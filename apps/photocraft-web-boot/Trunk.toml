@@ -4,3 +4,7 @@ target = "index.html"
 dist = "../../dist/web-boot"
 public_url = "./"
 filehash = true
+
+# The page's favicon; package.sh copies the boot dist's contents into the shipped site.
+[resources]
+data = ["aia-logo.png"]
