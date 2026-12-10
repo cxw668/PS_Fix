@@ -20,7 +20,7 @@ fn dng_opens_as_16_bit_prophoto() {
     let icc = d.icc_profile.as_ref().expect("profile");
     let profile = craft_cms::Profile::parse(icc).unwrap();
     assert!(profile.same_colors(craft_cms::Builtin::ProPhotoCompat.profile()));
-    assert!(profile.description.contains("Image Studio"));
+    assert!(profile.description.contains("Image Editor"));
     assert!(r.warnings.iter().any(|w| w.contains("DNG") && w.contains("ProPhoto")), "{:?}", r.warnings);
 }
 

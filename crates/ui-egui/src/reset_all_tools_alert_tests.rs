@@ -42,8 +42,8 @@ fn ask(h: &mut H) {
 fn the_question_is_asked_under_the_app_name_with_a_warning_icon() {
     let mut h = harness();
     ask(&mut h);
-    h.get_by_role_and_label(Role::Dialog, "Image Studio");
-    let title = h.get_by_role_and_label(Role::Heading, "Image Studio").rect();
+    h.get_by_role_and_label(Role::Dialog, "Image Editor");
+    let title = h.get_by_role_and_label(Role::Heading, "Image Editor").rect();
     let message = h.get_by_label(MESSAGE).rect();
     assert!(h.query_by_label("Reset All Tools").is_none(), "the menu entry's name is no longer the title");
     // The title starts at the content's start; the icon sits before the message on its row.

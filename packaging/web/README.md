@@ -1,16 +1,16 @@
-# Hosting Image Studio for the web
+# Hosting Image Editor for the web
 
-`packaging/web/package.sh` builds `image-studio-web-<version>.zip`. The archive holds a static
-site in `image-studio-web-<version>/`; there is no server-side application. Upload the folder's
+`packaging/web/package.sh` builds `image-editor-web-<version>.zip`. The archive holds a static
+site in `image-editor-web-<version>/`; there is no server-side application. Upload the folder's
 contents to any static web host.
 
 | File | Purpose |
 |---|---|
 | `index.html` | The editor page. All asset URLs are relative. |
-| `image-studio-web-boot-<hash>.js`, `image-studio-web-boot-<hash>_bg.wasm` | The small loader that downloads and starts the editor. |
-| `app/image-studio-web-<hash>.part-*` | The editor WebAssembly, gzipped and split into parts of at most 20 MiB. |
+| `image-editor-web-boot-<hash>.js`, `image-editor-web-boot-<hash>_bg.wasm` | The small loader that downloads and starts the editor. |
+| `app/image-editor-web-<hash>.part-*` | The editor WebAssembly, gzipped and split into parts of at most 20 MiB. |
 | `app/parts.txt` | The ordered part list. |
-| `app/image-studio-web.js` | The generated WebAssembly JavaScript loader. |
+| `app/image-editor-web.js` | The generated WebAssembly JavaScript loader. |
 | `_headers`, `.htaccess` | Example cache and content-type rules. |
 | `fonts/` (optional) | Additional fonts and their licences. |
 
@@ -22,9 +22,9 @@ site. They are part of the distribution.
 From the source root, with Docker installed:
 
 ```sh
-docker build --load -t image-studio-web:local .
-docker run -d --name image-studio-web --restart unless-stopped \
-  -p 8080:8080 image-studio-web:local
+docker build --load -t image-editor-web:local .
+docker run -d --name image-editor-web --restart unless-stopped \
+  -p 8080:8080 image-editor-web:local
 ```
 
 Open **http://localhost:8080/**. The multi-stage `Dockerfile` builds the Rust/WebAssembly app
@@ -45,8 +45,8 @@ enables WebGPU and browser clipboard APIs. If the proxy is on the same host, bin
 slash and strip the prefix when proxying. Relative asset URLs need no rebuild:
 
 ```nginx
-location = /image-studio { return 301 /image-studio/; }
-location /image-studio/ {
+location = /image-editor { return 301 /image-editor/; }
+location /image-editor/ {
     proxy_pass http://127.0.0.1:8080/;
 }
 ```
@@ -71,7 +71,7 @@ Verify a deployment by opening an image and exporting it.
 - Return a real 404 for missing assets rather than a single-page-app HTML fallback.
 - Enable gzip or Brotli for `.wasm`, `.js` and `.html` when the files are not precompressed.
 - Cache hashed assets and parts with `Cache-Control: public, max-age=31536000, immutable`.
-- Revalidate `index.html`, `app/image-studio-web.js`, `app/parts.txt` and `fonts/manifest.txt`
+- Revalidate `index.html`, `app/image-editor-web.js`, `app/parts.txt` and `fonts/manifest.txt`
   with `Cache-Control: no-cache`.
 - Do not add cross-origin isolation headers solely for this app; it does not use
   `SharedArrayBuffer`. If your site requires COEP, also allow the app's resources through CORP.
@@ -80,11 +80,11 @@ The included `_headers` and `.htaccess` implement the cache rules for hosts that
 formats. For a custom NGINX location:
 
 ```nginx
-location /image-studio/ {
+location /image-editor/ {
     types { application/wasm wasm; text/javascript js; text/html html; }
     gzip on;
     gzip_types application/wasm text/javascript text/html;
-    location ~* (index\.html|app/image-studio-web\.js|app/parts\.txt)$ {
+    location ~* (index\.html|app/image-editor-web\.js|app/parts\.txt)$ {
         add_header Cache-Control "no-cache";
     }
     location ~* (\.(wasm|js)|\.part-[a-z]+)$ {
@@ -93,8 +93,12 @@ location /image-studio/ {
 }
 ```
 
-For a local check, run `python3 -m http.server 8765` inside the built site directory and open
-http://localhost:8765/.
+For a local check without nginx, run `node service.mjs` in the repository root after the build: it
+serves `dist/web` on http://127.0.0.1:8080/, answers `/healthz`, and reverse-proxies `/api/` the
+way the NGINX configuration does, so a page opened with `?env=dev` works end to end. `--port`,
+`--host` and `--root` (or `PORT`, `HOST`, `ROOT`) change the defaults. A plain static server
+(`python3 -m http.server 8765` inside the built site directory) is enough when only the editor is
+needed; the page's platform API calls fail without `/api/`.
 
 ## Additional fonts
 
@@ -119,8 +123,8 @@ all listed fonts and their licence files into the archive.
 
 ```html
 <iframe
-  src="https://example.com/image-studio/"
-  title="Image Studio image editor"
+  src="https://example.com/image-editor/"
+  title="Image Editor image editor"
   style="width: 100%; height: 720px; border: 0;"
   allow="fullscreen; clipboard-read; clipboard-write"
   allowfullscreen>

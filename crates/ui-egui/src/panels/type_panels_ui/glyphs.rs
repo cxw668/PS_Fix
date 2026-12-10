@@ -1,4 +1,4 @@
-//! The Glyphs panel body: the framework's `GlyphsPanel` over Image Studio's text engine.
+//! The Glyphs panel body: the framework's `GlyphsPanel` over Image Editor's text engine.
 
 use std::hash::{Hash, Hasher};
 

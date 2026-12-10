@@ -2,7 +2,7 @@
 //!
 //! A failed allocation on `wasm32-unknown-unknown` aborts the module: the page keeps the last
 //! frame and nothing says why. `web.rs` listens for the trap in the page and shows the static
-//! `#image_studio_stopped` element; the decisions that need no browser live here, so native tests
+//! `#image_editor_stopped` element; the decisions that need no browser live here, so native tests
 //! cover them.
 
 use std::sync::{Mutex, PoisonError};

@@ -1,5 +1,5 @@
 //! #15527: the Home screen uses the framework's Home layout, with Home in a left rail beside the
-//! content and the Image Studio title above the page.
+//! content and the Image Editor title above the page.
 use crate::PhotocraftApp;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -29,7 +29,7 @@ fn rect(h: &H, label: &str) -> egui::Rect {
 fn home_sits_in_a_rail_left_of_the_content_at_desktop_width() {
     let h = harness();
     let hint = rect(&h, DROP_HINT);
-    let title = rect(&h, "Image Studio");
+    let title = rect(&h, "Image Editor");
     let link = rect(&h, "Home");
     assert!(link.right() <= hint.left(), "Home {link:?} must be in the rail left of the drop hint {hint:?}");
     assert!(link.right() <= title.left(), "Home {link:?} must be left of the title {title:?}");

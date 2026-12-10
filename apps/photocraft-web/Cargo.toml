@@ -23,7 +23,7 @@ heif = ["photocraft-codecs/heif"]
 workspace = true
 
 [[bin]]
-name = "image-studio-web"
+name = "image-editor-web"
 path = "src/main.rs"
 
 [dependencies]

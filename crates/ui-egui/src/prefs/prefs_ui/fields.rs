@@ -177,7 +177,7 @@ pub(super) fn rules(ctx: &egui::Context) -> Vec<SettingRule> {
     ] {
         tweak(&mut rules, path, |r| r.hidden());
     }
-    // The web build has no Agents page (`custom_rows::AGENTS_PAGE`): it shows the settings Image Studio had before the
+    // The web build has no Agents page (`custom_rows::AGENTS_PAGE`): it shows the settings Image Editor had before the
     // ArtCraft Launcher's switch.
     if cfg!(target_arch = "wasm32") {
         for key in ["connectAgents", "readRoot", "writeRoot", "whenAppClosed"] {

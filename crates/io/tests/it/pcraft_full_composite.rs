@@ -104,13 +104,13 @@ fn the_full_composite_carries_the_profile_of_its_pixels() {
     d.icc_profile = None;
     let tagged = Profile::parse(&full_icc(&d)).expect("profile");
     assert!(tagged.same_colors(srgb));
-    assert_eq!(tagged.description, srgb.description.replace("PhotoCraft", "Image Studio"));
+    assert_eq!(tagged.description, srgb.description.replace("PhotoCraft", "Image Editor"));
     // A CMYK document composites to sRGB: its CMYK profile does not describe the PNG.
     let mut cmyk = Document::new("cmyk", Size::new(40, 30), ColorMode::Cmyk, SampleType::U8);
     cmyk.icc_profile = Some(std::sync::Arc::new(Builtin::CoatedCmyk.profile().to_bytes().to_vec()));
     let tagged = Profile::parse(&full_icc(&cmyk)).expect("profile");
     assert!(tagged.same_colors(srgb));
-    assert_eq!(tagged.description, srgb.description.replace("PhotoCraft", "Image Studio"));
+    assert_eq!(tagged.description, srgb.description.replace("PhotoCraft", "Image Editor"));
     // A gray document's composite repeats its gray samples in R, G and B: the PNG carries its
     // gray curve as an RGB profile.
     let gray = Builtin::SGray.profile().clone();
@@ -120,7 +120,7 @@ fn the_full_composite_carries_the_profile_of_its_pixels() {
     let expected = gray.gray_as_rgb().expect("gray as RGB");
     assert_eq!(tagged.color_space, ColorSpace::Rgb);
     assert!(tagged.same_colors(&expected));
-    assert_eq!(tagged.description, expected.description.replace("PhotoCraft", "Image Studio"));
+    assert_eq!(tagged.description, expected.description.replace("PhotoCraft", "Image Editor"));
 }
 
 #[test]

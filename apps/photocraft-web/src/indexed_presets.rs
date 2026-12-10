@@ -13,7 +13,7 @@ use web_sys::{Blob, Event, EventTarget, IdbDatabase, IdbRequest, IdbTransactionM
 use crate::preset_bridge::{ActionKeys, Batch, Bridge, MAX_RECORDS, WriteError, record_limit};
 use photocraft_engine::preset_store::{ACTIONS_FILE, MAX_ACTIONS_BYTES, MAX_STORE_BYTES};
 
-const DATABASE: &str = "image-studio.presets";
+const DATABASE: &str = "image-editor.presets";
 const FILES: &str = "files";
 const TIMEOUT_MS: f64 = 10_000.0;
 

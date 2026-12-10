@@ -14,7 +14,9 @@
 //! URL query flags: `?cpu` forces the CPU canvas path (same as `PHOTOCRAFT_CPU_CANVAS=1`);
 //! `?webgl` forces the WebGL2 backend instead of WebGPU; `?free-mb=N` pretends only N MiB can be
 //! allocated, so the memory gates and the low-memory warning can be seen without gigabytes of
-//! images (diagnostics only).
+//! images (diagnostics only). `?env=dev|sit|uat|prd` and `?access_token=...` are the host
+//! platform's fields: the page reads them at startup for platform API calls, and the reverse
+//! proxy picks the backend from the same `env` value.
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
@@ -35,22 +37,49 @@ fn main() {
     web::start();
 }
 
+/// The platform API backend a page URL's `env` field selects: `dev`, `sit`, `uat` or `prd`.
+/// `None` when the field is missing or names no backend; the reverse proxy then uses `prd`.
+#[cfg(any(target_arch = "wasm32", test))]
+fn platform_env(field: Option<&str>) -> Option<&'static str> {
+    match field.map(|f| f.trim().to_ascii_lowercase()).as_deref() {
+        Some("dev") => Some("dev"),
+        Some("sit") => Some("sit"),
+        Some("uat") => Some("uat"),
+        Some("prd") => Some("prd"),
+        _ => None,
+    }
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn main() {
-    eprintln!("image-studio-web only runs in the browser: build it with `trunk build --release` in apps/photocraft-web");
+    eprintln!("image-editor-web only runs in the browser: build it with `trunk build --release` in apps/photocraft-web");
 }
 
 #[cfg(test)]
 mod tests {
+    /// The page URL's `env` field names the platform API backend. Anything else is no choice:
+    /// the reverse proxy keeps its `prd` default, so a stray value never switches environments.
+    #[test]
+    fn the_page_env_field_selects_a_known_backend() {
+        for env in ["dev", "sit", "uat", "prd"] {
+            assert_eq!(platform_env(Some(env)), Some(env));
+        }
+        assert_eq!(platform_env(Some(" DEV ")), Some("dev"), "trimmed and case-insensitive");
+        for other in ["", "  ", "production", "prd2", "dev;prd"] {
+            assert_eq!(platform_env(Some(other)), None, "{other:?} names no backend");
+        }
+        assert_eq!(platform_env(None), None);
+    }
+
     /// A WebAssembly module that never downloads (or doesn't match the page) runs no Rust, so the
     /// page itself replaces the endless "Loading" with what may have gone wrong and a way to
     /// retry, without a hand-written script.
     #[test]
     fn loading_page_offers_a_reload_when_startup_stalls() {
         let html = include_str!("../index.html");
-        let (_, hint) = html.split_once("<p id=\"image_studio_stalled\">").expect("stalled-startup hint in the loading element");
+        let (_, hint) = html.split_once("<p id=\"image_editor_stalled\">").expect("stalled-startup hint in the loading element");
         assert!(hint.contains("failed to") && hint.contains("<a href=\"\">Reload</a>"), "{hint}");
-        assert!(html.contains("animation: image-studio-stalled"), "the hint appears after a delay");
+        assert!(html.contains("animation: image-editor-stalled"), "the hint appears after a delay");
         assert!(!html.contains("<script"), "trunk injects the generated loader; the page has no script of its own");
     }
 
@@ -60,14 +89,14 @@ mod tests {
     #[test]
     fn the_page_holds_a_hidden_stopped_message_with_a_reload_link() {
         let html = include_str!("../index.html");
-        let (_, element) = html.split_once("<div id=\"image_studio_stopped\"").expect("a stopped-message element");
+        let (_, element) = html.split_once("<div id=\"image_editor_stopped\"").expect("a stopped-message element");
         let (element, _) = element.split_once("</div>").expect("the element is closed");
         assert!(element.trim_start().starts_with("hidden"), "hidden until a trap: {element}");
         assert!(element.contains("role=\"alert\""), "{element}");
         assert!(element.contains("<a href=\"\">Reload</a>"), "{element}");
         assert!(element.contains("can't be recovered"), "says what is lost: {element}");
-        assert!(element.contains("id=\"image_studio_stopped_detail\""), "a line for the cause: {element}");
-        assert!(html.contains("#image_studio_stopped[hidden]"), "display: flex must not defeat the hidden attribute");
+        assert!(element.contains("id=\"image_editor_stopped_detail\""), "a line for the cause: {element}");
+        assert!(html.contains("#image_editor_stopped[hidden]"), "display: flex must not defeat the hidden attribute");
         assert!(html.contains("pointer-events: auto"), "the link works over the canvas");
         assert!(!html.contains("<script"), "still no script of its own");
     }

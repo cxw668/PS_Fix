@@ -78,7 +78,7 @@ fn cmyk_to_png_is_colour_managed_and_tagged_srgb() {
     let icc = back.icc_profile.expect("tagged");
     let profile = Profile::parse(&icc).unwrap();
     assert!(profile.same_colors(Builtin::Srgb.profile()));
-    assert_eq!(profile.description, Builtin::Srgb.profile().description.replace("PhotoCraft", "Image Studio"));
+    assert_eq!(profile.description, Builtin::Srgb.profile().description.replace("PhotoCraft", "Image Editor"));
     // Lab documents never write Lab numbers as RGB.
     let d = single(ColorMode::Lab, SampleType::U8, false);
     let r = export(&d, "l.png", &ExportOptions::default()).unwrap();

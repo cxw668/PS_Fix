@@ -36,8 +36,8 @@ fn print_pdf_pages(
     Ok(neutral_pdf_names(bytes))
 }
 
-/// The namespace of the spot-plate description written for Image Studio.
-pub const SPOT_PLATES_NS: &str = "urn:image-studio:spot-plates:1.0";
+/// The namespace of the spot-plate description written for Image Editor.
+pub const SPOT_PLATES_NS: &str = "urn:image-editor:spot-plates:1.0";
 
 fn neutral_spot_plate_xmp(doc_xmp: Option<&str>, plates: &[SpotPlate]) -> Option<String> {
     let mut xmp = craft_pdf::write_raster::xmp_with_spot_plates(doc_xmp, plates)?;
@@ -57,7 +57,7 @@ fn neutral_spot_plate_xmp(doc_xmp: Option<&str>, plates: &[SpotPlate]) -> Option
 
 fn neutral_pdf_names(mut bytes: Vec<u8>) -> Vec<u8> {
     const LEGACY: &[u8] = b"PhotoCraftUnicode";
-    const NEUTRAL: &[u8] = b"ImageStudioGlyphs";
+    const NEUTRAL: &[u8] = b"ImageEditorGlyphs";
     if let Some(at) = bytes.windows(LEGACY.len()).position(|window| window == LEGACY) {
         bytes[at..at + LEGACY.len()].copy_from_slice(NEUTRAL);
     }

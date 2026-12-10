@@ -2687,7 +2687,7 @@ mod cicp_tests {
         }
         // BT.709 with a linear transfer: linear sRGB, not read as sRGB.
         let linear = codecs::Cicp { primaries: 1, transfer: 8, matrix: 6, full_range: true };
-        assert_eq!(description(cicp_profile(&tagged(CSample::U16, linear))), Some(Builtin::LinearSrgb.description().replace("PhotoCraft", "Image Studio")));
+        assert_eq!(description(cicp_profile(&tagged(CSample::U16, linear))), Some(Builtin::LinearSrgb.description().replace("PhotoCraft", "Image Editor")));
         let p3 = codecs::Cicp { primaries: 12, transfer: 13, matrix: 6, full_range: true };
         assert_eq!(description(cicp_profile(&tagged(CSample::U8, p3))).as_deref(), Some(Builtin::DisplayP3.description()));
         assert_eq!(cicp_profile(&Image::new(1, 1, ChannelLayout::Rgb, CSample::U8).unwrap()), None, "no nclx, no profile");
@@ -2700,7 +2700,7 @@ mod cicp_tests {
         let img = tagged(CSample::F32, hlg);
         assert_eq!(cicp_profile(&img), None);
         let (profile, warning) = hdr_fallback(&img).unwrap();
-        assert_eq!(description(Some(profile)), Some(Builtin::LinearSrgb.description().replace("PhotoCraft", "Image Studio")));
+        assert_eq!(description(Some(profile)), Some(Builtin::LinearSrgb.description().replace("PhotoCraft", "Image Editor")));
         assert!(warning.contains("11"), "{warning}");
         // SDR on the same primaries keeps its samples as decoded: no fallback.
         assert!(hdr_fallback(&tagged(CSample::U16, codecs::Cicp { transfer: 13, ..hlg })).is_none());
@@ -2822,7 +2822,7 @@ mod assumed_profile_tests {
                 let streamed = export_png_streamed(&d, &opts, &photocraft_raster::Interrupt::NONE, 3).unwrap();
                 assert_eq!(embedded(&streamed), embedded(&whole));
                 let expected = if mode == ColorMode::Rgb { Builtin::Srgb } else { Builtin::DotGain20Compat };
-                assert_eq!(embedded(&streamed), embed.then(|| expected.description().replace("PhotoCraft", "Image Studio")));
+                assert_eq!(embedded(&streamed), embed.then(|| expected.description().replace("PhotoCraft", "Image Editor")));
                 let a = codecs::decode(&whole.bytes).unwrap();
                 let b = codecs::decode(&streamed.bytes).unwrap();
                 assert_eq!((a.dimensions(), a.layout(), a.sample_type()), (b.dimensions(), b.layout(), b.sample_type()));
@@ -2839,13 +2839,13 @@ mod assumed_profile_tests {
         assert!(opts.encode.embed_icc);
         for ext in ["jpg", "png", "tif", "webp"] {
             let r = crate::export(&doc(ColorMode::Rgb), ext, &opts).unwrap();
-            assert_eq!(embedded(&r), Some(Builtin::Srgb.description().replace("PhotoCraft", "Image Studio")), "{ext}");
+            assert_eq!(embedded(&r), Some(Builtin::Srgb.description().replace("PhotoCraft", "Image Editor")), "{ext}");
         }
         // #9342 review: an untagged gray document shows through the default working gray (Dot
         // Gain 20 %-compatible), so that is the profile its samples are tagged with, not sGray
         // (which would show them darker than the canvas).
         let r = crate::export(&doc(ColorMode::Grayscale), "png", &opts).unwrap();
-        assert_eq!(embedded(&r), Some(Builtin::DotGain20Compat.description().replace("PhotoCraft", "Image Studio")));
+        assert_eq!(embedded(&r), Some(Builtin::DotGain20Compat.description().replace("PhotoCraft", "Image Editor")));
         // Embed Color Profile off: still none.
         let mut off = ExportOptions::default();
         off.encode.embed_icc = false;

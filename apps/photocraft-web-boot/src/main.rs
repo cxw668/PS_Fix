@@ -16,7 +16,7 @@
 //! A download that fails is tried again, the later tries past the browser's cache (a bad copy
 //! there would otherwise fail forever). When every try fails the page says so and offers a reload.
 //!
-//! `trunk build` in `apps/image-studio-web` still gives the app as one `.wasm`, for development and
+//! `trunk build` in `apps/image-editor-web` still gives the app as one `.wasm`, for development and
 //! for hosts without a per-file cap; only the packaged site starts through this module.
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
@@ -24,7 +24,7 @@
 /// First line of `parts.txt`. Some hosts answer a missing file with the home page and HTTP 200;
 /// without this an HTML page would be read as a list of parts.
 #[cfg(any(target_arch = "wasm32", test))]
-const MARKER: &str = "image-studio-parts 1";
+const MARKER: &str = "image-editor-parts 1";
 
 /// The part names in a `parts.txt`, in order, or `None` when the text isn't one. A name is a
 /// file next to `parts.txt`: anything that could point elsewhere is refused.
@@ -114,7 +114,7 @@ mod boot {
     // The app's `wasm-bindgen` loader. Its default export instantiates the module it is given and
     // runs the app's `main`. The path is fixed at compile time, so packaging gives the file this
     // name (Trunk's own name for it carries a content hash).
-    #[wasm_bindgen(raw_module = "./app/image-studio-web.js")]
+    #[wasm_bindgen(raw_module = "./app/image-editor-web.js")]
     extern "C" {
         #[wasm_bindgen(js_name = default, catch)]
         async fn start_app(module: JsValue) -> Result<JsValue, JsValue>;
@@ -308,7 +308,7 @@ mod boot {
     /// Replaces the page's "Loading" text. `reload` adds a link that reloads the page.
     fn say(text: &str, reload: bool) {
         let Some(document) = web_sys::window().and_then(|w| w.document()) else { return };
-        let Some(loading) = document.get_element_by_id("image-studio_loading") else { return };
+        let Some(loading) = document.get_element_by_id("image-editor_loading") else { return };
         loading.set_text_content(None);
         let Ok(line) = document.create_element("p") else { return };
         line.set_text_content(Some(text));
@@ -328,7 +328,7 @@ mod boot {
                     Ok(()) => return,
                     Err(e) => e,
                 };
-                web_sys::console::error_2(&JsValue::from_str("image-studio-web-boot: could not start Image Editor:"), &error);
+                web_sys::console::error_2(&JsValue::from_str("image-editor-web-boot: could not start Image Editor:"), &error);
                 let Some(&wait) = RETRY_AFTER.get(attempt) else {
                     say("Image Editor couldn't be downloaded. Check your connection, then try again: ", true);
                     return;
@@ -348,7 +348,7 @@ fn main() {
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() {
-    eprintln!("image-studio-web-boot only runs in the browser: packaging/web/package.sh builds it with `trunk build --release` in apps/image-studio-web-boot");
+    eprintln!("image-editor-web-boot only runs in the browser: packaging/web/package.sh builds it with `trunk build --release` in apps/image-editor-web-boot");
 }
 
 #[cfg(test)]
@@ -430,8 +430,8 @@ mod tests {
 
     #[test]
     fn a_parts_list_gives_its_names_in_order() {
-        let list = format!("{MARKER}\nimage-studio-web-0123abcd.part-aa\r\n\n  image-studio-web-0123abcd.part-ab  \n");
-        assert_eq!(parts(&list), Some(vec!["image-studio-web-0123abcd.part-aa".to_owned(), "image-studio-web-0123abcd.part-ab".to_owned()]));
+        let list = format!("{MARKER}\nimage-editor-web-0123abcd.part-aa\r\n\n  image-editor-web-0123abcd.part-ab  \n");
+        assert_eq!(parts(&list), Some(vec!["image-editor-web-0123abcd.part-aa".to_owned(), "image-editor-web-0123abcd.part-ab".to_owned()]));
     }
 
     /// A host that answers a missing file with its home page must not have that page read as a
@@ -440,9 +440,9 @@ mod tests {
     fn a_web_page_is_not_a_parts_list() {
         assert_eq!(parts(include_str!("../index.html")), None);
         assert_eq!(parts(""), None);
-        assert_eq!(parts("image-studio-web.part-aa\n"), None, "no marker");
+        assert_eq!(parts("image-editor-web.part-aa\n"), None, "no marker");
         assert_eq!(parts(&format!("{MARKER}\n")), None, "no parts");
-        assert_eq!(parts("image-studio-parts 2\na.part-aa\n"), None, "a later layout this build doesn't know");
+        assert_eq!(parts("image-editor-parts 2\na.part-aa\n"), None, "a later layout this build doesn't know");
     }
 
     /// Part names are joined onto `./app/`, so one that could leave that folder, or name another
@@ -461,7 +461,7 @@ mod tests {
         let trunk = |html: &str| html.lines().filter(|l| !l.contains("data-trunk")).collect::<Vec<_>>().join("\n");
         let (boot, app) = (include_str!("../index.html"), include_str!("../../photocraft-web/index.html"));
         assert_eq!(trunk(boot), trunk(app));
-        assert!(boot.contains(r#"data-bin="image-studio-web-boot""#) && boot.contains(r#"data-cargo-profile="wasm-release""#), "{boot}");
-        assert!(boot.contains(r#"id="image-studio_loading""#), "the element the failure message replaces");
+        assert!(boot.contains(r#"data-bin="image-editor-web-boot""#) && boot.contains(r#"data-cargo-profile="wasm-release""#), "{boot}");
+        assert!(boot.contains(r#"id="image-editor_loading""#), "the element the failure message replaces");
     }
 }

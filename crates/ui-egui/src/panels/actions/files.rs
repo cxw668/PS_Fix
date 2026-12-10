@@ -33,8 +33,8 @@ pub(super) fn load_source(app: &mut PhotocraftApp, name: &str, params: Value) ->
         let note = crate::i18n::trn(
             crate::i18n::current(),
             unsupported as u64,
-            "{n} step has no Image Studio equivalent yet",
-            "{n} steps have no Image Studio equivalent yet",
+            "{n} step has no Image Editor equivalent yet",
+            "{n} steps have no Image Editor equivalent yet",
         );
         let template = "{message} ({note})";
         crate::i18n::fmt(tl!(template), &[("message", &loaded), ("note", &note)])
@@ -128,8 +128,8 @@ pub(super) fn load_dialog(app: &mut PhotocraftApp) -> Result<Value, String> {
             notes.push(crate::i18n::trn(
                 lang,
                 unsupported as u64,
-                "{n} step has no Image Studio equivalent yet",
-                "{n} steps have no Image Studio equivalent yet",
+                "{n} step has no Image Editor equivalent yet",
+                "{n} steps have no Image Editor equivalent yet",
             ));
         }
         notes.extend(replaced);

@@ -10,7 +10,7 @@ publish = false
 workspace = true
 
 [[bin]]
-name = "image-studio-web-boot"
+name = "image-editor-web-boot"
 path = "src/main.rs"
 
 [dependencies]
