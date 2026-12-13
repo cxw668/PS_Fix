@@ -17,8 +17,8 @@
 //! Thumbnails are not fetched: the platform's media host does not answer with CORS headers, so
 //! the bytes could not be read. The browser shell draws each visible row's thumbnail as a DOM
 //! `<img>` element over the canvas instead ([`ThumbSlot`]), which needs no CORS. Import still
-//! needs the bytes: the web shell fetches the image's `/medagen/` path on the site's own origin,
-//! which the reverse proxy forwards.
+//! needs the bytes: the web shell fetches the image's path on the site's own origin (rewritten
+//! from the interface's absolute URL), which the reverse proxy forwards.
 
 use std::borrow::Cow;
 use std::cell::RefCell;

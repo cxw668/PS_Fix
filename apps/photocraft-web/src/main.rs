@@ -50,15 +50,21 @@ fn platform_env(field: Option<&str>) -> Option<&'static str> {
     }
 }
 
-/// The site's own path for a platform image URL. The platform serves generated images on a media
-/// host (`https://<host>/medagen/…`) that sends no CORS headers, so a fetch of the absolute URL
-/// cannot read the bytes. The reverse proxy answers the same path under `/medagen/` on this
-/// site's origin, which the web shell requests instead. `None` for a URL outside `/medagen/`.
+/// A platform image URL as a path on this site's own origin. The interface returns absolute URLs
+/// on the platform's APIM host (`https://<host>/medagen/<tenant>/api/…`), which sends no CORS
+/// headers, so a fetch of the absolute URL cannot read the bytes. The `/medagen/<tenant>/` prefix
+/// is dropped and the `/api/…` part is requested on this site's origin instead, which the reverse
+/// proxy forwards; the query string, if any, travels with the path. `None` for a URL that is
+/// already a path on this origin or has no `/medagen/<tenant>/api/` shape.
 #[cfg(any(target_arch = "wasm32", test))]
 fn media_path(url: &str) -> Option<String> {
     let rest = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")).or_else(|| url.strip_prefix("//"))?;
     let path = &rest[rest.find('/')?..];
-    path.starts_with("/medagen/").then(|| path.to_owned())
+    let after = path.strip_prefix("/medagen/")?;
+    let mut segments = after.splitn(2, '/');
+    let _tenant = segments.next().filter(|t| !t.is_empty())?;
+    let api = segments.next()?;
+    (api.starts_with("api/")).then(|| format!("/{api}"))
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -68,6 +74,8 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
+    use crate::{media_path, platform_env};
+
     /// The page URL's `env` field names the platform API backend. Anything else is no choice:
     /// the reverse proxy keeps its `prd` default, so a stray value never switches environments.
     #[test]
@@ -82,21 +90,23 @@ mod tests {
         assert_eq!(platform_env(None), None);
     }
 
-    /// A generated image's URL points at the platform's media host, which a fetch cannot read
-    /// (no CORS). Its `/medagen/` path is requested on the site's own origin instead, which the
-    /// reverse proxy forwards; a URL outside that path is left alone.
+    /// A generated image's absolute URL points at the platform's APIM host, which a fetch cannot
+    /// read (no CORS). Its `/medagen/<tenant>/api/…` prefix is dropped and the `/api/…` part is
+    /// requested on the site's own origin instead, which the reverse proxy forwards; a URL that
+    /// is already a path on this origin is left alone.
     #[test]
     fn a_media_url_is_requested_from_its_own_origin_path() {
         let platform = "https://medagen-u-apim.aiaazure.biz/medagen/u/api/media/resources/1";
-        assert_eq!(media_path(platform).as_deref(), Some("/medagen/u/api/media/resources/1"));
+        assert_eq!(media_path(platform).as_deref(), Some("/api/media/resources/1"), "the /medagen/<tenant>/ prefix is dropped");
         assert_eq!(
-            media_path("https://media.example/medagen/a.png?w=160").as_deref(),
-            Some("/medagen/a.png?w=160"),
+            media_path("https://media.example/medagen/u/api/a.png?w=160").as_deref(),
+            Some("/api/a.png?w=160"),
             "the query string travels with the path"
         );
-        assert_eq!(media_path("https://example.invalid/other/1.png"), None, "outside /medagen/");
+        assert_eq!(media_path("https://apim.example/medagen/dev/api/x/1").as_deref(), Some("/api/x/1"), "another tenant's prefix is dropped too");
+        assert_eq!(media_path("https://example.invalid/other/1.png"), None, "no /medagen/<tenant>/api/ shape");
         assert_eq!(media_path("https://example.invalid"), None, "no path at all");
-        assert_eq!(media_path("/medagen/already/relative"), None, "already on this origin");
+        assert_eq!(media_path("/api/media/resources/1"), None, "already on this origin");
     }
 
     /// A WebAssembly module that never downloads (or doesn't match the page) runs no Rust, so the
