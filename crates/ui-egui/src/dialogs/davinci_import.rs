@@ -26,6 +26,7 @@ use std::cell::RefCell;
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use craft::behavior::{DisplayOrder, ItemSource, Selection};
+use craft::theme::variant::Tone;
 use craft::ui::buttons::Button;
 use craft::ui::contract::{Bind, CollectionEvent, Props as _, SelectMode, Show as _, ShowCollection as _, ShowContainer as _};
 use craft::ui::dialog::{DialogId, DialogResult, DialogStack, StackDialog, dialog_id};
@@ -35,7 +36,6 @@ use craft::ui::list::{List, ListRow, ThumbSize};
 use craft::ui::notices::{Notice, NoticeLayout};
 use craft::ui::patterns::form_dialogs::FormDialog;
 use craft::ui::text::TextField;
-use craft::theme::variant::Tone;
 use serde_json::{Value, json};
 
 use crate::PhotocraftApp;
@@ -58,9 +58,10 @@ pub struct Asset {
     pub title: String,
     /// The image's URL (an absolute URL on the platform's media host): the thumbnail's `src`.
     pub url: String,
-    /// The code the download interface fetches the image with (`imageCode` in the record):
+    /// The code the download interface fetches the image with (the platform writes it as `mediaCode`,
+    /// and the download interface expects it as `imageCode`):
     /// `GET /api/aidraw/downloadImg?imageCode=…` on the site's own origin.
-    pub image_code: String,
+    pub mediaCode: String,
     /// When it was generated, as the platform wrote it (`gmtCreated`).
     pub created: String,
 }
@@ -115,22 +116,14 @@ pub fn parse_page(bytes: &[u8]) -> Result<AssetPage, String> {
 }
 
 /// One record as an asset, from the fields the gallery uses.
+/// The platform returns the code as `mediaCode`, but the download interface expects `imageCode`.
 fn asset_of(record: &Value) -> Option<Asset> {
     let url = record.get("imageUrl").and_then(Value::as_str).map(str::trim).filter(|u| !u.is_empty())?;
-    let image_code = record
-        .get("imageCode")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|c| !c.is_empty())?;
+    let image_code = record.get("mediaCode").and_then(Value::as_str).map(str::trim).filter(|c| !c.is_empty())?;
     let id = record.get("id").and_then(Value::as_u64).unwrap_or_default();
-    let title = record
-        .get("title")
-        .and_then(Value::as_str)
-        .map(str::trim)
-        .filter(|t| !t.is_empty())
-        .map_or_else(|| format!("Generated {id}"), str::to_owned);
+    let title = record.get("title").and_then(Value::as_str).map(str::trim).filter(|t| !t.is_empty()).map_or_else(|| format!("Generated {id}"), str::to_owned);
     let created = record.get("gmtCreated").and_then(Value::as_str).unwrap_or_default().to_owned();
-    Some(Asset { id, title, url: url.to_owned(), image_code: image_code.to_owned(), created })
+    Some(Asset { id, title, url: url.to_owned(), mediaCode: image_code.to_owned(), created })
 }
 
 /// One visible row's thumbnail on screen, in egui points in screen coordinates.
@@ -151,11 +144,7 @@ pub struct ThumbSlot {
 impl ThumbSlot {
     /// A slot from the painter's thumbnail rect and clip.
     pub fn new(url: String, rect: egui::Rect, clip: egui::Rect) -> Self {
-        Self {
-            url,
-            rect: [rect.min.x, rect.min.y, rect.max.x, rect.max.y],
-            clip: [clip.min.x, clip.min.y, clip.max.x, clip.max.y],
-        }
+        Self { url, rect: [rect.min.x, rect.min.y, rect.max.x, rect.max.y], clip: [clip.min.x, clip.min.y, clip.max.x, clip.max.y] }
     }
 }
 
@@ -163,11 +152,7 @@ impl ThumbSlot {
 /// order, ignoring case and whitespace. An empty query matches every title.
 pub fn matches(query: &str, title: &str) -> bool {
     let mut hay = title.chars().flat_map(char::to_lowercase);
-    query
-        .chars()
-        .flat_map(char::to_lowercase)
-        .filter(|c| !c.is_whitespace())
-        .all(|needle| hay.by_ref().any(|h| h == needle))
+    query.chars().flat_map(char::to_lowercase).filter(|c| !c.is_whitespace()).all(|needle| hay.by_ref().any(|h| h == needle))
 }
 
 /// The indices of `assets` whose title matches `query`, in the page's order.
@@ -370,7 +355,7 @@ impl StackDialog for DaVinciImport {
                 Status::Ready => "ready",
                 Status::Failed(_) => "failed",
             },
-            "assets": self.state.page.assets.iter().map(|a| json!({"id": a.id, "title": a.title, "url": a.url, "imageCode": a.image_code, "created": a.created})).collect::<Vec<_>>(),
+            "assets": self.state.page.assets.iter().map(|a| json!({"id": a.id, "title": a.title, "url": a.url, "imageCode": a.mediaCode, "created": a.created})).collect::<Vec<_>>(),
             "shown": matching(&self.state.query, &self.state.page.assets).iter().filter_map(|at| self.state.page.assets.get(*at).map(|a| a.id)).collect::<Vec<_>>(),
             "query": self.state.query,
             "selected": self.selected.items,
@@ -422,7 +407,7 @@ fn picks(state: &State, selected: &Selection<u64>) -> Vec<(String, String)> {
         .iter()
         .filter_map(|at| state.page.assets.get(*at))
         .filter(|a| selected.items.contains(&a.id))
-        .map(|a| (a.title.clone(), download_url(&a.image_code)))
+        .map(|a| (a.title.clone(), download_url(&a.mediaCode)))
         .collect()
 }
 

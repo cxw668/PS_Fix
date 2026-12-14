@@ -560,8 +560,14 @@ impl Overlays {
         let document = self.layer.owner_document().ok_or("the overlay layer has no document")?;
         let cell: web_sys::HtmlElement = document.create_element("div").map_err(js)?.dyn_into().map_err(|_| "not an element")?;
         let img: web_sys::HtmlElement = document.create_element("img").map_err(js)?.dyn_into().map_err(|_| "not an element")?;
-        // Empty alt: the row's own label names the image, so a screen reader reads it once.
-        img.set_attribute("src", url).map_err(js)?;
+        // The thumbnail's URL is an absolute media URL (`https://<host>/medagen/<tenant>/api/…`),
+        // whose host sends no CORS headers and whose bytes this page cannot read. Load it as an
+        // `` on the site's own origin instead: drop the `/medagen/<tenant>/` prefix so the
+        // reverse proxy forwards `/api/…` to the backend the page's `env` selects, exactly like
+        // the generated listing and the image import already do (`platform_call` → `media_path`).
+        // A URL that is not a media URL is used unchanged.
+        let src = crate::media_path(url).unwrap_or_else(|| url.to_owned());
+        img.set_attribute("src", &src).map_err(js)?;
         img.set_attribute("alt", "").map_err(js)?;
         img.set_attribute("draggable", "false").map_err(js)?;
         let cell_style = cell.style();
