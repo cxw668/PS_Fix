@@ -19,6 +19,7 @@ const PAGE: &str = r#"{
         "title": "123",
         "prompt": "123",
         "imageUrl": "https://medagen-u-apim.aiaazure.biz/medagen/u/api/media/resources/1",
+        "imageCode": "img-28757",
         "fileSize": 210303,
         "gmtCreated": "2026-12-03 16:49:51"
       }
@@ -35,21 +36,32 @@ fn the_platform_page_yields_its_assets_and_page_count() {
     assert_eq!(asset.id, 28757);
     assert_eq!(asset.title, "123");
     assert_eq!(asset.created, "2026-12-03 16:49:51");
-    assert!(asset.url.starts_with("https://"));
+    assert!(asset.url.starts_with("https://"), "the thumbnail keeps the media URL");
+    assert_eq!(asset.image_code, "img-28757", "the download code is the record's imageCode");
 }
 
-/// A record without an image, or without a title, still lists: there is simply nothing to fetch,
-/// or the name falls back to the id.
+/// A record lists only when it has both an image to show and a code to import: without either
+/// there is nothing to show or nothing to import, and a missing title still falls back to the id.
 #[test]
-fn a_record_without_an_image_is_left_out_and_a_missing_title_uses_the_id() {
+fn a_record_without_an_image_or_a_code_is_left_out() {
     let body = r#"{"code":"0","result":{"current":1,"pages":1,"records":[
-        {"id": 7, "title": "", "imageUrl": "https://example.invalid/a.png", "gmtCreated": "2026-01-01 00:00:00"},
-        {"id": 8, "title": "no image", "imageUrl": null},
-        {"id": 9, "title": "no image either"}
+        {"id": 7, "title": "", "imageUrl": "https://example.invalid/a.png", "imageCode": "code-7", "gmtCreated": "2026-01-01 00:00:00"},
+        {"id": 8, "title": "no image", "imageUrl": null, "imageCode": "code-8"},
+        {"id": 9, "title": "no code", "imageUrl": "https://example.invalid/9.png"},
+        {"id": 10, "title": "nothing at all"}
     ]}}"#;
     let page = parse_page(body.as_bytes()).expect("a page with one usable record parses");
     assert_eq!(page.assets.len(), 1);
+    assert_eq!(page.assets[0].id, 7);
     assert_eq!(page.assets[0].title, "Generated 7", "a blank title falls back to the id");
+    assert_eq!(page.assets[0].image_code, "code-7");
+}
+
+/// The download interface is a `GET` on the site's own origin carrying the record's code.
+#[test]
+fn the_import_calls_the_download_interface_with_the_image_code() {
+    assert_eq!(super::download_url("img-28757"), "/api/aidraw/downloadImg?imageCode=img-28757");
+    assert!(!super::download_url("img-1").contains(' '));
 }
 
 /// The request asks for what the dialog shows: the given page, newest first, images only.
@@ -88,9 +100,9 @@ fn an_unusable_answer_is_an_error() {
     assert!(refusal.contains("token expired"), "the platform's message is shown: {refusal}");
 }
 
-/// An asset with `title`, for the search tests.
+/// An asset with `title` and a download code, for the search tests.
 fn asset(id: u64, title: &str) -> Asset {
-    Asset { id, title: title.to_owned(), url: format!("https://example.invalid/{id}"), created: String::new() }
+    Asset { id, title: title.to_owned(), url: format!("https://example.invalid/{id}"), image_code: format!("code-{id}"), created: String::new() }
 }
 
 /// The search reads titles loosely: every typed character in order, ignoring case and spaces, so a

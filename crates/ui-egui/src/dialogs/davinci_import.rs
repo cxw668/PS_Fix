@@ -17,8 +17,9 @@
 //! Thumbnails are not fetched: the platform's media host does not answer with CORS headers, so
 //! the bytes could not be read. The browser shell draws each visible row's thumbnail as a DOM
 //! `<img>` element over the canvas instead ([`ThumbSlot`]), which needs no CORS. Import still
-//! needs the bytes: the web shell fetches the image's path on the site's own origin (rewritten
-//! from the interface's absolute URL), which the reverse proxy forwards.
+//! needs the bytes: the web shell fetches each picked image with `GET
+//! /api/aidraw/downloadImg?imageCode=…` on the site's own origin, which the reverse proxy
+//! forwards to the backend the call's `X-Platform-Env` header selects.
 
 use std::borrow::Cow;
 use std::cell::RefCell;
@@ -55,9 +56,11 @@ pub struct Asset {
     pub id: u64,
     /// The document's name: the record's title, else `Generated <id>`.
     pub title: String,
-    /// The image's URL (an absolute URL on the platform's media host): the thumbnail's `src`, and
-    /// the path part is what an import fetches.
+    /// The image's URL (an absolute URL on the platform's media host): the thumbnail's `src`.
     pub url: String,
+    /// The code the download interface fetches the image with (`imageCode` in the record):
+    /// `GET /api/aidraw/downloadImg?imageCode=…` on the site's own origin.
+    pub image_code: String,
     /// When it was generated, as the platform wrote it (`gmtCreated`).
     pub created: String,
 }
@@ -83,13 +86,21 @@ pub fn body(page: u32) -> String {
     .to_string()
 }
 
+/// The import's request for one image: `GET /api/aidraw/downloadImg?imageCode=<code>` on the
+/// site's own origin, carrying its `imageCode` query, which the reverse proxy forwards like the
+/// listing's call.
+pub fn download_url(image_code: &str) -> String {
+    format!("/api/aidraw/downloadImg?imageCode={image_code}")
+}
+
 /// Reads the listing from the platform's answer:
 /// `{"code":"0","message":"Success","result":{"current":1,"pages":3,"records":[…]}}`.
 ///
 /// A `code` other than `"0"` is the platform's refusal and reports its `message`. An answer with
 /// no `result.records` list is broken, not empty: it is an error, so an unusable answer never
-/// reads as "nothing was generated". A record without an `imageUrl` is left out (there is nothing
-/// to import), which is a fact about that record, not a broken answer.
+/// reads as "nothing was generated". A record without an `imageUrl` or an `imageCode` is left
+/// out (there is nothing to show, or nothing to import), which is a fact about that record, not
+/// a broken answer.
 pub fn parse_page(bytes: &[u8]) -> Result<AssetPage, String> {
     let value: Value = serde_json::from_slice(bytes).map_err(|e| format!("the platform answer is not JSON: {e}"))?;
     let code = value["code"].as_str().unwrap_or_default();
@@ -105,7 +116,12 @@ pub fn parse_page(bytes: &[u8]) -> Result<AssetPage, String> {
 
 /// One record as an asset, from the fields the gallery uses.
 fn asset_of(record: &Value) -> Option<Asset> {
-    let url = record.get("imageUrl").and_then(Value::as_str).map(str::trim).filter(|u| !u.is_empty())?.to_owned();
+    let url = record.get("imageUrl").and_then(Value::as_str).map(str::trim).filter(|u| !u.is_empty())?;
+    let image_code = record
+        .get("imageCode")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|c| !c.is_empty())?;
     let id = record.get("id").and_then(Value::as_u64).unwrap_or_default();
     let title = record
         .get("title")
@@ -114,7 +130,7 @@ fn asset_of(record: &Value) -> Option<Asset> {
         .filter(|t| !t.is_empty())
         .map_or_else(|| format!("Generated {id}"), str::to_owned);
     let created = record.get("gmtCreated").and_then(Value::as_str).unwrap_or_default().to_owned();
-    Some(Asset { id, title, url, created })
+    Some(Asset { id, title, url: url.to_owned(), image_code: image_code.to_owned(), created })
 }
 
 /// One visible row's thumbnail on screen, in egui points in screen coordinates.
@@ -354,7 +370,7 @@ impl StackDialog for DaVinciImport {
                 Status::Ready => "ready",
                 Status::Failed(_) => "failed",
             },
-            "assets": self.state.page.assets.iter().map(|a| json!({"id": a.id, "title": a.title, "url": a.url, "created": a.created})).collect::<Vec<_>>(),
+            "assets": self.state.page.assets.iter().map(|a| json!({"id": a.id, "title": a.title, "url": a.url, "imageCode": a.image_code, "created": a.created})).collect::<Vec<_>>(),
             "shown": matching(&self.state.query, &self.state.page.assets).iter().filter_map(|at| self.state.page.assets.get(*at).map(|a| a.id)).collect::<Vec<_>>(),
             "query": self.state.query,
             "selected": self.selected.items,
@@ -399,14 +415,14 @@ pub fn missing_platform() -> &'static str {
     "From DaVinci reads the generated images of the host platform, which only the browser build has"
 }
 
-/// The picked rows as (document name, image URL), in the list's order. Only rows the search shows
-/// are picked: a row the user cannot see is not imported.
+/// The picked rows as (document name, download URL), in the list's order. Only rows the search
+/// shows are picked: a row the user cannot see is not imported.
 fn picks(state: &State, selected: &Selection<u64>) -> Vec<(String, String)> {
     matching(&state.query, &state.page.assets)
         .iter()
         .filter_map(|at| state.page.assets.get(*at))
         .filter(|a| selected.items.contains(&a.id))
-        .map(|a| (a.title.clone(), a.url.clone()))
+        .map(|a| (a.title.clone(), download_url(&a.image_code)))
         .collect()
 }
 

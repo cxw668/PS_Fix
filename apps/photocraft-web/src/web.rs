@@ -334,16 +334,15 @@ fn access_token() -> Option<String> {
 }
 
 /// One platform API call: `POST` `url` with the JSON `body`, or `GET` it with no body. `url` is
-/// either a path on the site's own origin (`/api/generated`, a bare path with no query field,
-/// which the reverse proxy forwards to the backend the call's `X-Platform-Env` header selects)
-/// or an absolute URL on the platform (a generated image). On the site's own origin the page's
-/// `access_token` travels as `Authorization: Bearer …` and the `env` field as `X-Platform-Env`,
-/// which the proxy forwards.
+/// a path on the site's own origin: the listing's bare `/api/generated` path, or an import's
+/// `/api/aidraw/downloadImg?imageCode=…`. On the site's own origin the page's `access_token`
+/// travels as `Authorization: Bearer …` and the `env` field as `X-Platform-Env`, which the
+/// proxy forwards to the backend the header selects.
 ///
-/// A generated image's absolute URL is on the platform's APIM host, whose answers a fetch cannot
-/// read (it sends no CORS headers). The web shell requests its `/api/…` part (the `/medagen/<tenant>/`
-/// prefix dropped) on this site's own origin instead ([`crate::media_path`]), which the reverse
-/// proxy forwards.
+/// An absolute URL on the platform (a generated image on its APIM host) can still be passed: its
+/// answers a fetch cannot read (it sends no CORS headers), so the web shell requests its
+/// `/api/…` part (the `/medagen/<tenant>/` prefix dropped) on this site's own origin instead
+/// ([`crate::media_path`]), which the reverse proxy forwards.
 fn platform_call(mut request: photocraft_ui_egui::PlatformRequest, reply: photocraft_ui_egui::PlatformApiReply) {
     use wasm_bindgen_futures::JsFuture;
     if let Some(path) = crate::media_path(&request.url) {

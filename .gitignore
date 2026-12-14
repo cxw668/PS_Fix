@@ -16,3 +16,4 @@ __pycache__/
 /.nightly-input
 /craft-i18n
 dist
+*.zip
