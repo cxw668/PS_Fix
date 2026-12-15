@@ -149,6 +149,9 @@ pub fn preview_release(app: &mut PhotocraftApp, version: &str, url: &str) {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex, mpsc};
+    use std::time::Duration;
+
     use super::*;
     use crate::{Services, menus};
     use photocraft_engine::Session;

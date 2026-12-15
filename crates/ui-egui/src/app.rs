@@ -276,6 +276,13 @@ impl PhotocraftApp {
             None => &[],
         }
     }
+
+    /// Whether the From DaVinci gallery is waiting on the platform for a page: the browser shell
+    /// shows a loading indicator in its DOM overlay while it is.
+    pub fn davinci_import_loading(&self) -> bool {
+        self.framework.dialogs.get::<crate::dialogs::davinci_import::DaVinciImport>()
+            .is_some_and(|dialog| matches!(dialog.state.status, crate::dialogs::davinci_import::Status::Loading))
+    }
 }
 
 impl eframe::App for PhotocraftApp {

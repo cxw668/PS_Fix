@@ -470,6 +470,8 @@ struct Overlays {
     /// The images shown, by URL: one element per picture, so scrolling moves it rather than
     /// loading it again.
     images: HashMap<String, Cell>,
+    /// The loading indicator shown while a gallery page is being fetched, or `None`.
+    loading: Option<web_sys::HtmlElement>,
 }
 
 /// One picture's `<img>` and the cell that clips it to the list's visible part.
@@ -484,7 +486,7 @@ impl Overlays {
     fn new(document: &web_sys::Document) -> Result<Self, String> {
         let js = |e: wasm_bindgen::JsValue| format!("{e:?}");
         if let Some(existing) = document.get_element_by_id("image_editor_overlays").and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok()) {
-            return Ok(Self { layer: existing, images: HashMap::new() });
+            return Ok(Self { layer: existing, images: HashMap::new(), loading: None });
         }
         let element: web_sys::HtmlElement = document.create_element("div").map_err(js)?.dyn_into().map_err(|_| "not an element")?;
         element.set_id("image_editor_overlays");
@@ -500,12 +502,40 @@ impl Overlays {
             style.set_property(property, value).map_err(js)?;
         }
         document.body().ok_or("the page has no body")?.append_child(&element).map_err(js)?;
-        Ok(Self { layer: element, images: HashMap::new() })
+        Ok(Self { layer: element, images: HashMap::new(), loading: None })
     }
 
     /// Draws `slots` (egui points in screen coordinates) as `<img>` elements over the canvas, and
     /// removes the images no longer reported (the dialog closed, or their row out of view).
-    fn sync(&mut self, ctx: &egui::Context, canvas: &web_sys::HtmlCanvasElement, slots: &[photocraft_ui_egui::davinci_import::ThumbSlot]) {
+    fn sync(
+        &mut self,
+        ctx: &egui::Context,
+        canvas: &web_sys::HtmlCanvasElement,
+        slots: &[photocraft_ui_egui::davinci_import::ThumbSlot],
+        loading: bool,
+    ) {
+        // A page on its way: show the loading indicator and clear the previous page's thumbnails.
+        if loading {
+            if self.loading.is_none() {
+                let Some(document) = self.layer.owner_document() else { return };
+                match self.loading_element(&document) {
+                    Ok(element) => self.loading = Some(element),
+                    Err(error) => log::warn!("overlay loading indicator: {error}"),
+                }
+            }
+            self.layer.style().set_property("display", "block").ok();
+            let stale: Vec<String> = self.images.keys().cloned().collect();
+            for url in stale {
+                if let Some(cell) = self.images.remove(&url) {
+                    cell.cell.remove();
+                }
+            }
+            return;
+        }
+        // The page has arrived (or failed): retire the loading indicator if one is showing.
+        if let Some(indicator) = self.loading.take() {
+            let _ = indicator.remove();
+        }
         // egui points, in CSS pixels: eframe's web runner maps a pointer the same way
         // (`drag_pos_service` divides by the zoom factor).
         let zoom = ctx.zoom_factor();
@@ -581,6 +611,44 @@ impl Overlays {
         cell.append_child(&img).map_err(js)?;
         self.layer.append_child(&cell).map_err(js)?;
         Ok(Cell { cell, img })
+    }
+
+    /// A centered status message in the overlay layer, announced to assistive technology as a live
+    /// region while a gallery page loads.
+    fn loading_element(&self, document: &web_sys::Document) -> Result<web_sys::HtmlElement, String> {
+        let js = |e: wasm_bindgen::JsValue| format!("{e:?}");
+        let element: web_sys::HtmlElement = document
+            .create_element("div")
+            .map_err(js)?
+            .dyn_into()
+            .map_err(|_| "not an element")?;
+        element.set_id("image_editor_overlay_loading");
+        element.set_attribute("role", "status").map_err(js)?;
+        element.set_attribute("aria-live", "polite").map_err(js)?;
+        element
+            .set_attribute("aria-label", &i18n::t("Loading generated images…"))
+            .map_err(js)?;
+        let style = element.style();
+        for (property, value) in [
+            ("position", "absolute"),
+            ("inset", "0"),
+            ("display", "flex"),
+            ("flex-direction", "column"),
+            ("align-items", "center"),
+            ("justify-content", "center"),
+            ("pointer-events", "none"),
+        ] {
+            style.set_property(property, value).map_err(js)?;
+        }
+        let message: web_sys::HtmlElement = document
+            .create_element("div")
+            .map_err(js)?
+            .dyn_into()
+            .map_err(|_| "not an element")?;
+        message.set_text_content(Some(&i18n::t("Loading generated images…")));
+        element.append_child(&message).map_err(js)?;
+        self.layer.append_child(&element).map_err(js)?;
+        Ok(element)
     }
 }
 
@@ -681,7 +749,8 @@ impl WebShell {
     /// picture on a host without CORS still shows. Runs after the pass, which recorded where.
     fn place_overlays(&mut self, ctx: &egui::Context) {
         if let Some(overlays) = &mut self.overlays {
-            overlays.sync(ctx, &self.canvas, self.app.image_overlays());
+            let loading = self.app.davinci_import_loading();
+            overlays.sync(ctx, &self.canvas, self.app.image_overlays(), loading);
         }
     }
 }

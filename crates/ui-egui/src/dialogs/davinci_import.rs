@@ -11,8 +11,10 @@
 //!
 //! The dialog owns the page it shows, the rows the user picked and where it drew each visible
 //! thumbnail. [`Shelf`] (on the app, `PhotocraftApp::davinci`) holds the requests in flight and
-//! the images being imported; [`take`] starts what the dialog asks for, answers it, and hands an
-//! imported image to the app's inbox, which opens it exactly as a dropped file is opened.
+//! the images being imported; [`take`] starts what the dialog asks for, answers it, and hands each
+//! imported image to the app: with a document open it is placed as a layer on that document
+//! (`Services::place_inbox`, one layer per image, like a file dropped on the canvas), otherwise it
+//! opens as a document (`Services::inbox`).
 //!
 //! Thumbnails are not fetched: the platform's media host does not answer with CORS headers, so
 //! the bytes could not be read. The browser shell draws each visible row's thumbnail as a DOM
@@ -551,10 +553,27 @@ pub(crate) fn take(app: &mut PhotocraftApp, ctx: &egui::Context) {
     });
     for (name, answer) in arrived_imports {
         match answer {
-            Ok(bytes) => match app.services.inbox.as_ref() {
-                Some(inbox) => inbox.lock().unwrap_or_else(std::sync::PoisonError::into_inner).push((name, bytes)),
-                None => app.davinci.errors.push(format!("{name}: this build cannot open a new document")),
-            },
+            Ok(bytes) => {
+                // Each imported image becomes a layer on the current document: one layer per
+                // image, queued like files dropped on the canvas (`Services::place_inbox`).
+                // With no document open, the first image opens as a document instead.
+                if let Some(doc) = app.session.active() {
+                    if let Some(queue) = app.services.place_inbox.as_ref() {
+                        queue
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner)
+                            .push((doc.doc.id, name.clone(), bytes));
+                    } else {
+                        app.davinci.errors.push(format!("{name}: this build cannot place a layer"));
+                    }
+                } else if let Some(inbox) = app.services.inbox.as_ref() {
+                    inbox.lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .push((name.clone(), bytes));
+                } else {
+                    app.davinci.errors.push(format!("{name}: this build cannot open a document"));
+                }
+            }
             Err(error) => app.davinci.errors.push(format!("{name}: {error}")),
         }
     }
