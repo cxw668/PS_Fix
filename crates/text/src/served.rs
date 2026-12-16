@@ -1,5 +1,6 @@
-//! Fonts a host serves next to the app, fetched on demand (the web build: no system fonts, and
-//! the wasm has no room for more embedded ones, see `build.rs`).
+//! Fonts a host serves next to the app (the web build: no system fonts, and the wasm has no room
+//! for more embedded ones, see `build.rs`). The host may fetch every manifest family at start-up
+//! (server-managed font packs) or ask for families on demand.
 //!
 //! The host lists them in `fonts/manifest.txt` next to `index.html`, in craft-fonts' manifest
 //! format (`family | style | file | …`, the file relative to the site root), so a craft-fonts
@@ -181,11 +182,28 @@ struct State {
     fallbacks: Vec<(String, String)>,
     /// Families to fetch, not yet taken by [`take_requests`].
     requested: Vec<String>,
+    /// Manifest families whose files the host already delivered and registered. They are in the
+    /// engine's font database and catalog now, so font menus list them as installed instead of
+    /// as served-only families.
+    loaded: Vec<String>,
+    /// Families the host fetches automatically on manifest load. They stay out of the font menus
+    /// until loaded (the catalog then lists them) or failed (so a retry is offered).
+    auto: Vec<String>,
+    /// Automatically fetched families whose download or registration failed.
+    failed: Vec<String>,
     /// Bumped when `families` changes, so font menus refresh.
     generation: u64,
 }
 
-static STATE: Mutex<State> = Mutex::new(State { families: Vec::new(), fallbacks: Vec::new(), requested: Vec::new(), generation: 0 });
+static STATE: Mutex<State> = Mutex::new(State {
+    families: Vec::new(),
+    fallbacks: Vec::new(),
+    requested: Vec::new(),
+    loaded: Vec::new(),
+    auto: Vec::new(),
+    failed: Vec::new(),
+    generation: 0,
+});
 
 fn state() -> std::sync::MutexGuard<'static, State> {
     STATE.lock().unwrap_or_else(PoisonError::into_inner)
@@ -281,9 +299,32 @@ pub fn fallback_for_language(language: &str) -> Option<String> {
     fallback_for(&state().fallbacks, language_script(language)?)
 }
 
-/// Families the host can serve, installed or not (for font menus).
+/// Families the host can serve that have not been delivered yet (for font menus). A family
+/// marked loaded with [`mark_loaded`] is left out: the catalog lists it as installed. A family
+/// fetched automatically on manifest load stays out until it fails, so menus never briefly show
+/// a server-managed font as "Not installed".
 pub fn families() -> Vec<String> {
-    state().families.clone()
+    let s = state();
+    s.families.iter().filter(|f| !s.loaded.contains(*f) && (!s.auto.contains(*f) || s.failed.contains(*f))).cloned().collect()
+}
+
+/// Marks a manifest family as loaded: its files arrived and the engine registered them, so menus
+/// stop listing it as an unloaded served family.
+pub fn mark_loaded(family: &str) {
+    let mut s = state();
+    if !s.loaded.iter().any(|f| f == family) {
+        s.loaded.push(family.to_owned());
+        s.generation = s.generation.wrapping_add(1);
+    }
+}
+
+/// Marks an automatically fetched family as failed, so the font menu lists it again for a retry.
+pub fn mark_failed(family: &str) {
+    let mut s = state();
+    if !s.failed.iter().any(|f| f == family) {
+        s.failed.push(family.to_owned());
+        s.generation = s.generation.wrapping_add(1);
+    }
 }
 
 /// Changes whenever [`families`] does.
@@ -292,11 +333,31 @@ pub fn generation() -> u64 {
 }
 
 /// Asks for a family to be fetched: picked in a font menu, or needed by a layout that doesn't
-/// have it. Families the host doesn't serve are ignored; asking again is harmless.
+/// have it. Families the host doesn't serve or already delivered are ignored; asking again is
+/// harmless.
 pub fn request(family: &str) {
     let mut s = state();
-    if s.families.iter().any(|f| f == family) && !s.requested.iter().any(|f| f == family) {
+    if s.families.iter().any(|f| f == family) && !s.loaded.iter().any(|f| f == family) && !s.requested.iter().any(|f| f == family) {
         s.requested.push(family.to_string());
+    }
+}
+
+/// Asks for a server-managed family when the manifest loads: its file is fetched automatically
+/// and the menu lists the family once it is installed (or again on failure).
+pub fn request_auto(family: &str) {
+    let mut s = state();
+    if s.families.iter().any(|f| f == family) && !s.loaded.iter().any(|f| f == family) {
+        let mut changed = false;
+        if !s.auto.iter().any(|f| f == family) {
+            s.auto.push(family.to_owned());
+            changed = true;
+        }
+        if !s.requested.iter().any(|f| f == family) {
+            s.requested.push(family.to_string());
+        }
+        if changed {
+            s.generation = s.generation.wrapping_add(1);
+        }
     }
 }
 
@@ -424,6 +485,32 @@ mod tests {
         let t = photocraft_doc::TextLayer { text: "שלום".into(), size_pt: 12.0, ..Default::default() };
         let _ = crate::TextEngine::new().layout(&t, 72.0);
         assert!(take_requests().iter().any(|f| f == hebrew), "layout asks for the script fallback");
+    }
+
+    #[test]
+    fn loaded_families_leave_the_served_list() {
+        let served = "Served Loaded Test Sans";
+        add_families([served.to_string()]);
+        assert!(families().iter().any(|f| f == served));
+        let g = generation();
+        mark_loaded(served);
+        assert!(!families().iter().any(|f| f == served), "the catalog lists a loaded family as installed");
+        assert_ne!(generation(), g, "menus hear that the served list changed");
+        let g = generation();
+        mark_loaded(served);
+        assert_eq!(generation(), g, "marking the same family loaded again changes nothing");
+    }
+
+    #[test]
+    fn auto_requested_families_stay_out_of_the_menu_until_loaded_or_failed() {
+        let served = "Served Auto Load Test Sans";
+        add_families([served.to_string()]);
+        request_auto(served);
+        assert!(!families().iter().any(|f| f == served), "a server-managed family is not shown as uninstalled while it loads");
+        mark_failed(served);
+        assert!(families().iter().any(|f| f == served), "a failed automatic fetch lists the family for a retry");
+        mark_loaded(served);
+        assert!(!families().iter().any(|f| f == served), "once installed the catalog lists the family");
     }
 
     #[test]

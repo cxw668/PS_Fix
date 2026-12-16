@@ -281,7 +281,19 @@ impl PhotocraftApp {
     /// shows a loading indicator in its DOM overlay while it is.
     pub fn davinci_import_loading(&self) -> bool {
         self.framework.dialogs.get::<crate::dialogs::davinci_import::DaVinciImport>()
-            .is_some_and(|dialog| matches!(dialog.state.status, crate::dialogs::davinci_import::Status::Loading))
+            .is_some_and(|dialog| matches!(dialog.state.active().status, crate::dialogs::davinci_import::Status::Loading))
+    }
+
+    /// The full prompt of the From DaVinci gallery item under the pointer, for the browser shell
+    /// to draw above the DOM thumbnails.
+    pub fn davinci_prompt_card(&self) -> Option<&crate::dialogs::davinci_import::PromptCard> {
+        self.framework.dialogs.get::<crate::dialogs::davinci_import::DaVinciImport>().and_then(|dialog| dialog.state.prompt_card.as_ref())
+    }
+
+    /// Whether picked From DaVinci images are downloading for import: the browser shell shows a
+    /// page loading indicator while they are.
+    pub fn davinci_importing(&self) -> bool {
+        self.davinci.importing()
     }
 }
 

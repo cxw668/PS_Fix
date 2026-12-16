@@ -1,44 +1,44 @@
-# OpenSans font family — served fonts for the web build
+# Open Sans font family — served fonts for the web build
 # family | style | file | scripts | licence | licence file
-OpenSans | Regular | fonts/OpenSans/OpenSans-Regular.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans | Italic | fonts/OpenSans/OpenSans-Italic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans | Bold | fonts/OpenSans/OpenSans-Bold.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans | Bold Italic | fonts/OpenSans/OpenSans-BoldItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans | ExtraBold | fonts/OpenSans/OpenSans-ExtraBold.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans | ExtraBold Italic | fonts/OpenSans/OpenSans-ExtraBoldItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans | Light | fonts/OpenSans/OpenSans-Light.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans | Light Italic | fonts/OpenSans/OpenSans-LightItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans | Medium | fonts/OpenSans/OpenSans-Medium.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans | Medium Italic | fonts/OpenSans/OpenSans-MediumItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans | SemiBold | fonts/OpenSans/OpenSans-SemiBold.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans | SemiBold Italic | fonts/OpenSans/OpenSans-SemiBoldItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans | Variable (wdth,wght) | fonts/OpenSans/OpenSans-VariableFont_wdth,wght.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans | Italic Variable (wdth,wght) | fonts/OpenSans/OpenSans-Italic-VariableFont_wdth,wght.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans | Regular | fonts/OpenSans/OpenSans-Regular.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans | Italic | fonts/OpenSans/OpenSans-Italic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans | Bold | fonts/OpenSans/OpenSans-Bold.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans | Bold Italic | fonts/OpenSans/OpenSans-BoldItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans | ExtraBold | fonts/OpenSans/OpenSans-ExtraBold.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans | ExtraBold Italic | fonts/OpenSans/OpenSans-ExtraBoldItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans | Light | fonts/OpenSans/OpenSans-Light.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans | Light Italic | fonts/OpenSans/OpenSans-LightItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans | Medium | fonts/OpenSans/OpenSans-Medium.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans | Medium Italic | fonts/OpenSans/OpenSans-MediumItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans | SemiBold | fonts/OpenSans/OpenSans-SemiBold.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans | SemiBold Italic | fonts/OpenSans/OpenSans-SemiBoldItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans | Variable (wdth,wght) | fonts/OpenSans/OpenSans-VariableFont_wdth,wght.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans | Italic Variable (wdth,wght) | fonts/OpenSans/OpenSans-Italic-VariableFont_wdth,wght.ttf | Latn | OFL-1.1 | fonts/OFL.txt
 
-# OpenSans Condensed font family
-OpenSans Condensed | Regular | fonts/OpenSans-Condensed/OpenSans_Condensed-Regular.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans Condensed | Italic | fonts/OpenSans-Condensed/OpenSans_Condensed-Italic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans Condensed | Bold | fonts/OpenSans-Condensed/OpenSans_Condensed-Bold.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans Condensed | Bold Italic | fonts/OpenSans-Condensed/OpenSans_Condensed-BoldItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans Condensed | ExtraBold | fonts/OpenSans-Condensed/OpenSans_Condensed-ExtraBold.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans Condensed | ExtraBold Italic | fonts/OpenSans-Condensed/OpenSans_Condensed-ExtraBoldItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans Condensed | Light | fonts/OpenSans-Condensed/OpenSans_Condensed-Light.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans Condensed | Light Italic | fonts/OpenSans-Condensed/OpenSans_Condensed-LightItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans Condensed | Medium | fonts/OpenSans-Condensed/OpenSans_Condensed-Medium.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans Condensed | Medium Italic | fonts/OpenSans-Condensed/OpenSans_Condensed-MediumItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans Condensed | SemiBold | fonts/OpenSans-Condensed/OpenSans_Condensed-SemiBold.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans Condensed | SemiBold Italic | fonts/OpenSans-Condensed/OpenSans_Condensed-SemiBoldItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+# Open Sans Condensed font family
+Open Sans Condensed | Regular | fonts/OpenSans-Condensed/OpenSans_Condensed-Regular.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans Condensed | Italic | fonts/OpenSans-Condensed/OpenSans_Condensed-Italic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans Condensed | Bold | fonts/OpenSans-Condensed/OpenSans_Condensed-Bold.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans Condensed | Bold Italic | fonts/OpenSans-Condensed/OpenSans_Condensed-BoldItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans Condensed | ExtraBold | fonts/OpenSans-Condensed/OpenSans_Condensed-ExtraBold.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans Condensed | ExtraBold Italic | fonts/OpenSans-Condensed/OpenSans_Condensed-ExtraBoldItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans Condensed | Light | fonts/OpenSans-Condensed/OpenSans_Condensed-Light.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans Condensed | Light Italic | fonts/OpenSans-Condensed/OpenSans_Condensed-LightItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans Condensed | Medium | fonts/OpenSans-Condensed/OpenSans_Condensed-Medium.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans Condensed | Medium Italic | fonts/OpenSans-Condensed/OpenSans_Condensed-MediumItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans Condensed | SemiBold | fonts/OpenSans-Condensed/OpenSans_Condensed-SemiBold.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans Condensed | SemiBold Italic | fonts/OpenSans-Condensed/OpenSans_Condensed-SemiBoldItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
 
-# OpenSans SemiCondensed font family
-OpenSans SemiCondensed | Regular | fonts/OpenSans-SemiCondensed/OpenSans_SemiCondensed-Regular.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans SemiCondensed | Italic | fonts/OpenSans-SemiCondensed/OpenSans_SemiCondensed-Italic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans SemiCondensed | Bold | fonts/OpenSans-SemiCondensed/OpenSans_SemiCondensed-Bold.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans SemiCondensed | Bold Italic | fonts/OpenSans-SemiCondensed/OpenSans_SemiCondensed-BoldItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans SemiCondensed | ExtraBold | fonts/OpenSans-SemiCondensed/OpenSans_SemiCondensed-ExtraBold.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans SemiCondensed | ExtraBold Italic | fonts/OpenSans-SemiCondensed/OpenSans_SemiCondensed-ExtraBoldItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans SemiCondensed | Light | fonts/OpenSans-SemiCondensed/OpenSans_SemiCondensed-Light.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans SemiCondensed | Light Italic | fonts/OpenSans-SemiCondensed/OpenSans_SemiCondensed-LightItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans SemiCondensed | Medium | fonts/OpenSans-SemiCondensed/OpenSans_SemiCondensed-Medium.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans SemiCondensed | Medium Italic | fonts/OpenSans-SemiCondensed/OpenSans_SemiCondensed-MediumItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans SemiCondensed | SemiBold | fonts/OpenSans-SemiCondensed/OpenSans_SemiCondensed-SemiBold.ttf | Latn | OFL-1.1 | fonts/OFL.txt
-OpenSans SemiCondensed | SemiBold Italic | fonts/OpenSans-SemiCondensed/OpenSans_SemiCondensed-SemiBoldItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+# Open Sans SemiCondensed font family
+Open Sans SemiCondensed | Regular | fonts/OpenSans-SemiCondensed/OpenSans_SemiCondensed-Regular.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans SemiCondensed | Italic | fonts/OpenSans-SemiCondensed/OpenSans_SemiCondensed-Italic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans SemiCondensed | Bold | fonts/OpenSans-SemiCondensed/OpenSans_SemiCondensed-Bold.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans SemiCondensed | Bold Italic | fonts/OpenSans-SemiCondensed/OpenSans_SemiCondensed-BoldItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans SemiCondensed | ExtraBold | fonts/OpenSans-SemiCondensed/OpenSans_SemiCondensed-ExtraBold.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans SemiCondensed | ExtraBold Italic | fonts/OpenSans-SemiCondensed/OpenSans_SemiCondensed-ExtraBoldItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans SemiCondensed | Light | fonts/OpenSans-SemiCondensed/OpenSans_SemiCondensed-Light.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans SemiCondensed | Light Italic | fonts/OpenSans-SemiCondensed/OpenSans_SemiCondensed-LightItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans SemiCondensed | Medium | fonts/OpenSans-SemiCondensed/OpenSans_SemiCondensed-Medium.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans SemiCondensed | Medium Italic | fonts/OpenSans-SemiCondensed/OpenSans_SemiCondensed-MediumItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans SemiCondensed | SemiBold | fonts/OpenSans-SemiCondensed/OpenSans_SemiCondensed-SemiBold.ttf | Latn | OFL-1.1 | fonts/OFL.txt
+Open Sans SemiCondensed | SemiBold Italic | fonts/OpenSans-SemiCondensed/OpenSans_SemiCondensed-SemiBoldItalic.ttf | Latn | OFL-1.1 | fonts/OFL.txt

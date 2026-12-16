@@ -70,6 +70,8 @@ WORK="$CARGO_TARGET_DIR/web-package"
 rm -rf "$WORK"
 mkdir -p "$WORK/$NAME/app"
 cp -R "$BOOT/." "$WORK/$NAME/"
+# The gallery's DOM overlays load the loading picture by a relative path.
+cp "$APP/image-loading.svg" "$WORK/$NAME/image-loading.svg"
 # The boot module imports the app's glue by this name (it can't know Trunk's content hash).
 cp "$GLUE" "$WORK/$NAME/app/image-editor-web.js"
 # The parts keep the content hash, so they can be cached forever. Their extension is one no

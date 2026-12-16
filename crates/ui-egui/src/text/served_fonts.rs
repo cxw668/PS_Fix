@@ -15,7 +15,7 @@ use craft::ui::fonts::{FontFetcher, ServedFace};
 
 use photocraft_doc::{LayerContent, TextLayer};
 use photocraft_engine::TypeLayerRef;
-pub use photocraft_text::served::{ServedFont, add_families, add_fonts, is_relative_path, parse_manifest, request_for_languages, take_requests};
+pub use photocraft_text::served::{ServedFont, add_families, add_fonts, is_relative_path, mark_failed, mark_loaded, parse_manifest, request, request_auto, request_for_languages, take_requests};
 
 use crate::PhotocraftApp;
 
@@ -85,9 +85,15 @@ pub fn install(app: &mut PhotocraftApp, ctx: &egui::Context, delivered: Vec<(Str
         for (family, bytes) in delivered {
             ui_changed |= loaded::cache(ctx, &bytes);
             let added = eng.fonts.register_font_data(bytes);
+            if added.is_empty() {
+                log::warn!("a served font file listed as {family:?} registers no font; check the file in fonts/manifest.txt");
+                mark_failed(&family);
+                continue;
+            }
             if !added.contains(&family) {
                 log::warn!("a served font file listed as {family:?} registers {added:?}; the family in fonts/manifest.txt must be the font's own");
             }
+            mark_loaded(&family);
         }
     }
     if ui_changed {

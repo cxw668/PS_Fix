@@ -51,16 +51,17 @@ fn platform_env(field: Option<&str>) -> Option<&'static str> {
 }
 
 /// A platform image URL as a path on this site's own origin. The interface returns absolute URLs
-/// on the platform's APIM host (`https://<host>/medagen/<tenant>/api/…`), which sends no CORS
-/// headers, so a fetch of the absolute URL cannot read the bytes. The `/medagen/<tenant>/` prefix
-/// is dropped and the `/api/…` part is requested on this site's origin instead, which the reverse
-/// proxy forwards; the query string, if any, travels with the path. `None` for a URL that is
-/// already a path on this origin or has no `/medagen/<tenant>/api/` shape.
+/// on the platform's APIM host (`https://<host>/medagen/<tenant>/api/…`, or `/mediagen/…` for
+/// brand assets), which sends no CORS headers, so a fetch of the absolute URL cannot read the
+/// bytes. The `/medagen/<tenant>/` or `/mediagen/<tenant>/` prefix is dropped and the `/api/…`
+/// part is requested on this site's origin instead, which the reverse proxy forwards; the query
+/// string, if any, travels with the path. `None` for a URL that is already a path on this origin
+/// or has no such shape.
 #[cfg(any(target_arch = "wasm32", test))]
 fn media_path(url: &str) -> Option<String> {
     let rest = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")).or_else(|| url.strip_prefix("//"))?;
     let path = &rest[rest.find('/')?..];
-    let after = path.strip_prefix("/medagen/")?;
+    let after = path.strip_prefix("/medagen/").or_else(|| path.strip_prefix("/mediagen/"))?;
     let mut segments = after.splitn(2, '/');
     let _tenant = segments.next().filter(|t| !t.is_empty())?;
     let api = segments.next()?;
@@ -104,6 +105,11 @@ mod tests {
             "the query string travels with the path"
         );
         assert_eq!(media_path("https://apim.example/medagen/dev/api/x/1").as_deref(), Some("/api/x/1"), "another tenant's prefix is dropped too");
+        assert_eq!(
+            media_path("https://aiacopilot-s-apim.example/mediagen/s/api/media/resources/1?sv=1").as_deref(),
+            Some("/api/media/resources/1?sv=1"),
+            "brand-asset media paths use the /mediagen/ prefix and keep their query"
+        );
         assert_eq!(media_path("https://example.invalid/other/1.png"), None, "no /medagen/<tenant>/api/ shape");
         assert_eq!(media_path("https://example.invalid"), None, "no path at all");
         assert_eq!(media_path("/api/media/resources/1"), None, "already on this origin");

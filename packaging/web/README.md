@@ -144,7 +144,9 @@ Example Sans | Italic | fonts/example-sans/ExampleSans-Italic.ttf
 
 The family must match the font's own family name. Paths cannot leave the site directory. Ship
 every font's licence next to it and use content-hashed names for long-lived font caching. Fonts
-are downloaded on demand. If a Content Security Policy is present, allow these requests in
+listed in the manifest are fetched and registered when the page loads, so a font package copied
+into a deployed `fonts/` folder and listed in `fonts/manifest.txt` is installed on the next page
+load without picking it first. If a Content Security Policy is present, allow these requests in
 `connect-src`.
 
 When packaging, `PHOTOCRAFT_WEB_FONTS_DIR=<folder>` copies that folder's `fonts/manifest.txt`,

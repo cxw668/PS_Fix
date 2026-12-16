@@ -421,6 +421,12 @@ fn load_font_manifest(served: Served, ctx: egui::Context) {
         served.lock().unwrap_or_else(PoisonError::into_inner).files = files;
         // The families for the font menus, and the script fallbacks (the manifest's `scripts`).
         served_fonts::add_fonts(&fonts);
+        // Server-managed font packs: fetch every listed family now, so these fonts are installed
+        // and usable without picking them first. On arrival each manifest family is marked
+        // loaded and the catalog lists the font under its own family name.
+        for font in &fonts {
+            served_fonts::request_auto(&font.family);
+        }
         // Fetch now the fallbacks of the scripts the browser's languages use (an Arabic reader gets
         // the Arabic font before typing); the rest is fetched when text or a font menu needs it.
         // Also the interface language's: `serve_fonts` asked for it once already, maybe before
@@ -465,6 +471,10 @@ async fn fetch_bytes(url: &str, integrity: Option<&str>) -> Result<Vec<u8>, Stri
 /// The platform's media host sends no CORS headers, so a fetch of an image cannot read its bytes;
 /// a browser `<img>` needs none. The layer takes no pointer events, so the rows keep their own
 /// selection, scrolling and keyboard focus.
+fn css_rgb(rgb: [u8; 3]) -> String {
+    format!("rgb({}, {}, {})", rgb[0], rgb[1], rgb[2])
+}
+
 struct Overlays {
     layer: web_sys::HtmlElement,
     /// The images shown, by URL: one element per picture, so scrolling moves it rather than
@@ -472,6 +482,10 @@ struct Overlays {
     images: HashMap<String, Cell>,
     /// The loading indicator shown while a gallery page is being fetched, or `None`.
     loading: Option<web_sys::HtmlElement>,
+    /// The full prompt card shown while a gallery item is hovered, above the image cells.
+    card: Option<web_sys::HtmlElement>,
+    /// The page loading indicator shown while picked images download for import.
+    importing: Option<web_sys::HtmlElement>,
 }
 
 /// One picture's `<img>` and the cell that clips it to the list's visible part.
@@ -486,7 +500,7 @@ impl Overlays {
     fn new(document: &web_sys::Document) -> Result<Self, String> {
         let js = |e: wasm_bindgen::JsValue| format!("{e:?}");
         if let Some(existing) = document.get_element_by_id("image_editor_overlays").and_then(|e| e.dyn_into::<web_sys::HtmlElement>().ok()) {
-            return Ok(Self { layer: existing, images: HashMap::new(), loading: None });
+            return Ok(Self { layer: existing, images: HashMap::new(), loading: None, card: None, importing: None });
         }
         let element: web_sys::HtmlElement = document.create_element("div").map_err(js)?.dyn_into().map_err(|_| "not an element")?;
         element.set_id("image_editor_overlays");
@@ -502,7 +516,7 @@ impl Overlays {
             style.set_property(property, value).map_err(js)?;
         }
         document.body().ok_or("the page has no body")?.append_child(&element).map_err(js)?;
-        Ok(Self { layer: element, images: HashMap::new(), loading: None })
+        Ok(Self { layer: element, images: HashMap::new(), loading: None, card: None, importing: None })
     }
 
     /// Draws `slots` (egui points in screen coordinates) as `<img>` elements over the canvas, and
@@ -513,9 +527,17 @@ impl Overlays {
         canvas: &web_sys::HtmlCanvasElement,
         slots: &[photocraft_ui_egui::davinci_import::ThumbSlot],
         loading: bool,
+        card: Option<&photocraft_ui_egui::davinci_import::PromptCard>,
+        importing: bool,
     ) {
         // A page on its way: show the loading indicator and clear the previous page's thumbnails.
         if loading {
+            if let Some(card) = &self.card {
+                card.style().set_property("display", "none").ok();
+            }
+            if let Some(element) = self.importing.take() {
+                element.remove();
+            }
             if self.loading.is_none() {
                 let Some(document) = self.layer.owner_document() else { return };
                 match self.loading_element(&document) {
@@ -581,27 +603,155 @@ impl Overlays {
                 cell.cell.remove();
             }
         }
-        self.layer.style().set_property("display", if seen.is_empty() { "none" } else { "block" }).ok();
+        self.sync_importing(importing);
+        self.layer.style().set_property("display", "block").ok();
+        let card_shown = self.sync_card(ctx, canvas, card, !seen.is_empty());
+        self.layer.style().set_property("display", if seen.is_empty() && !card_shown && !importing { "none" } else { "block" }).ok();
     }
 
-    /// A `<img>` in the cell that clips it, for `url`.
+    /// Shows or removes the page loading indicator while picked images download for import.
+    fn sync_importing(&mut self, importing: bool) {
+        if !importing {
+            if let Some(element) = self.importing.take() {
+                element.remove();
+            }
+            return;
+        }
+        if self.importing.is_none() {
+            let Some(document) = self.layer.owner_document() else { return };
+            match self.import_loading_element(&document) {
+                Ok(element) => self.importing = Some(element),
+                Err(error) => {
+                    log::warn!("import loading overlay: {error}");
+                    return;
+                }
+            }
+        }
+        if let Some(element) = &self.importing {
+            element.style().set_property("display", "flex").ok();
+        }
+    }
+
+    /// Shows the hovered grid item's full prompt above the thumbnail images, kept inside the
+    /// viewport. Returns whether the card is shown.
+    fn sync_card(
+        &mut self,
+        ctx: &egui::Context,
+        canvas: &web_sys::HtmlCanvasElement,
+        card: Option<&photocraft_ui_egui::davinci_import::PromptCard>,
+        has_slots: bool,
+    ) -> bool {
+        let hide = |card: &Option<web_sys::HtmlElement>| {
+            if let Some(element) = card {
+                element.style().set_property("display", "none").ok();
+            }
+        };
+        let Some(card) = card.filter(|card| has_slots && !card.text.is_empty()) else {
+            hide(&self.card);
+            return false;
+        };
+        if self.card.is_none() {
+            let Some(document) = self.layer.owner_document() else { return false };
+            match self.create_card(&document) {
+                Ok(element) => self.card = Some(element),
+                Err(error) => {
+                    log::warn!("prompt card: {error}");
+                    return false;
+                }
+            }
+        }
+        let Some(element) = &self.card else { return false };
+        element.set_text_content(Some(&card.text));
+        let style = element.style();
+        style.set_property("background", &css_rgb(card.background)).ok();
+        style.set_property("border-color", &css_rgb(card.border)).ok();
+        style.set_property("color", &css_rgb(card.color)).ok();
+        style.set_property("display", "block").ok();
+        let zoom = ctx.zoom_factor();
+        let base = canvas.get_bounding_client_rect();
+        let pointer_x = base.left() as f32 + card.pointer[0] * zoom;
+        let pointer_y = base.top() as f32 + card.pointer[1] * zoom;
+        let width = element.offset_width() as f32;
+        let height = element.offset_height() as f32;
+        let (viewport_w, viewport_h) = web_sys::window().map_or((0.0, 0.0), |window| {
+            let width = window.inner_width().ok().and_then(|value| value.as_f64()).unwrap_or(0.0) as f32;
+            let height = window.inner_height().ok().and_then(|value| value.as_f64()).unwrap_or(0.0) as f32;
+            (width, height)
+        });
+        let mut left = pointer_x + 14.0;
+        let mut top = pointer_y + 18.0;
+        if viewport_w > 0.0 && left + width > viewport_w - 8.0 {
+            left = (pointer_x - width - 14.0).max(8.0);
+        }
+        if viewport_h > 0.0 && top + height > viewport_h - 8.0 {
+            top = (pointer_y - height - 18.0).max(8.0);
+        }
+        style.set_property("left", &format!("{left}px")).ok();
+        style.set_property("top", &format!("{top}px")).ok();
+        true
+    }
+
+    fn create_card(&self, document: &web_sys::Document) -> Result<web_sys::HtmlElement, String> {
+        let js = |e: wasm_bindgen::JsValue| format!("{e:?}");
+        let card: web_sys::HtmlElement = document.create_element("div").map_err(js)?.dyn_into().map_err(|_| "not an element")?;
+        card.set_id("davinci_prompt_card");
+        card.set_attribute("role", "tooltip").map_err(js)?;
+        let style = card.style();
+        for (property, value) in [
+            ("position", "fixed"),
+            ("z-index", "2"),
+            ("display", "none"),
+            ("max-width", "320px"),
+            ("padding", "6px 10px"),
+            ("border-radius", "6px"),
+            ("border-style", "solid"),
+            ("border-width", "1px"),
+            ("font", "12px system-ui, sans-serif"),
+            ("line-height", "1.4"),
+            ("white-space", "pre-wrap"),
+            ("overflow-wrap", "anywhere"),
+            ("box-shadow", "0 4px 12px rgba(0, 0, 0, 0.35)"),
+            ("pointer-events", "none"),
+            ("user-select", "none"),
+        ] {
+            style.set_property(property, value).map_err(js)?;
+        }
+        self.layer.append_child(&card).map_err(js)?;
+        Ok(card)
+    }
+
+    /// A `<img>` in the cell that clips it, for `url`. The cell shows `image-loading.svg` until
+    /// the picture has loaded (or failed).
     fn create_cell(&self, url: &str) -> Result<Cell, String> {
         let js = |e: wasm_bindgen::JsValue| format!("{e:?}");
         let document = self.layer.owner_document().ok_or("the overlay layer has no document")?;
         let cell: web_sys::HtmlElement = document.create_element("div").map_err(js)?.dyn_into().map_err(|_| "not an element")?;
         let img: web_sys::HtmlElement = document.create_element("img").map_err(js)?.dyn_into().map_err(|_| "not an element")?;
-        // The thumbnail's URL is an absolute media URL (`https://<host>/medagen/<tenant>/api/…`),
-        // whose host sends no CORS headers and whose bytes this page cannot read. Load it as an
-        // `` on the site's own origin instead: drop the `/medagen/<tenant>/` prefix so the
-        // reverse proxy forwards `/api/…` to the backend the page's `env` selects, exactly like
-        // the generated listing and the image import already do (`platform_call` → `media_path`).
-        // A URL that is not a media URL is used unchanged.
-        let src = crate::media_path(url).unwrap_or_else(|| url.to_owned());
-        img.set_attribute("src", &src).map_err(js)?;
+        // The thumbnail's URL is the absolute APIM URL the listing returned; load it directly
+        // rather than rewriting it to a path on this origin. A browser `<img>` loads a cross-origin
+        // picture without CORS headers, while the relative `/api/…` path can miss what the APIM
+        // host serves.
+        for event in ["load", "error"] {
+            let cell = cell.clone();
+            let clear = wasm_bindgen::closure::Closure::once_into_js(move || {
+                cell.style().set_property("background-image", "none").ok();
+            });
+            if let Err(error) = img.add_event_listener_with_callback(event, clear.unchecked_ref::<js_sys::Function>()) {
+                log::warn!("image overlay {event} listener: {error:?}");
+            }
+        }
+        img.set_attribute("src", url).map_err(js)?;
         img.set_attribute("alt", "").map_err(js)?;
         img.set_attribute("draggable", "false").map_err(js)?;
         let cell_style = cell.style();
-        for (property, value) in [("position", "absolute"), ("overflow", "hidden")] {
+        for (property, value) in [
+            ("position", "absolute"),
+            ("overflow", "hidden"),
+            ("background-image", "url(\"image-loading.svg\")"),
+            ("background-position", "center"),
+            ("background-repeat", "no-repeat"),
+            ("background-size", "cover"),
+        ] {
             cell_style.set_property(property, value).map_err(js)?;
         }
         let image_style = img.style();
@@ -611,6 +761,49 @@ impl Overlays {
         cell.append_child(&img).map_err(js)?;
         self.layer.append_child(&cell).map_err(js)?;
         Ok(Cell { cell, img })
+    }
+
+    /// The page loading indicator shown while picked images download for import.
+    fn import_loading_element(&self, document: &web_sys::Document) -> Result<web_sys::HtmlElement, String> {
+        let js = |e: wasm_bindgen::JsValue| format!("{e:?}");
+        let overlay: web_sys::HtmlElement = document
+            .create_element("div")
+            .map_err(js)?
+            .dyn_into()
+            .map_err(|_| "not an element")?;
+        overlay.set_id("davinci_import_loading");
+        overlay.set_attribute("role", "status").map_err(js)?;
+        overlay.set_attribute("aria-live", "polite").map_err(js)?;
+        overlay.set_attribute("aria-label", &i18n::t("Importing images…")).map_err(js)?;
+        let style = overlay.style();
+        for (property, value) in [
+            ("position", "fixed"),
+            ("inset", "0"),
+            ("z-index", "3"),
+            ("display", "flex"),
+            ("align-items", "center"),
+            ("justify-content", "center"),
+            ("pointer-events", "none"),
+        ] {
+            style.set_property(property, value).map_err(js)?;
+        }
+        let image: web_sys::HtmlElement = document.create_element("img").map_err(js)?.dyn_into().map_err(|_| "not an element")?;
+        image.set_attribute("src", "image-loading.svg").map_err(js)?;
+        image.set_attribute("alt", "").map_err(js)?;
+        image.set_attribute("aria-hidden", "true").map_err(js)?;
+        let image_style = image.style();
+        for (property, value) in [
+            ("width", "min(320px, 60vw)"),
+            ("height", "auto"),
+            ("border-radius", "8px"),
+            ("box-shadow", "0 8px 24px rgba(0, 0, 0, 0.35)"),
+            ("user-select", "none"),
+        ] {
+            image_style.set_property(property, value).map_err(js)?;
+        }
+        overlay.append_child(&image).map_err(js)?;
+        self.layer.append_child(&overlay).map_err(js)?;
+        Ok(overlay)
     }
 
     /// A centered status message in the overlay layer, announced to assistive technology as a live
@@ -732,13 +925,19 @@ impl WebShell {
         for (family, file, integrity) in fetch {
             let served = self.served.clone();
             let ctx = ctx.clone();
+            let retry_family = family.clone();
             wasm_bindgen_futures::spawn_local(async move {
                 match fetch_bytes(&file, integrity.as_deref()).await {
                     Ok(bytes) => {
                         served.lock().unwrap_or_else(PoisonError::into_inner).arrived.push((family, bytes));
                         ctx.request_repaint();
                     }
-                    Err(e) => log::error!("couldn't fetch served font {file}: {e}"),
+                    Err(e) => {
+                        log::error!("couldn't fetch served font {file}: {e}");
+                        served.lock().unwrap_or_else(PoisonError::into_inner).fetched.remove(&retry_family);
+                        served_fonts::mark_failed(&retry_family);
+                        ctx.request_repaint();
+                    }
                 }
             });
         }
@@ -750,7 +949,9 @@ impl WebShell {
     fn place_overlays(&mut self, ctx: &egui::Context) {
         if let Some(overlays) = &mut self.overlays {
             let loading = self.app.davinci_import_loading();
-            overlays.sync(ctx, &self.canvas, self.app.image_overlays(), loading);
+            let card = self.app.davinci_prompt_card();
+            let importing = self.app.davinci_importing();
+            overlays.sync(ctx, &self.canvas, self.app.image_overlays(), loading, card, importing);
         }
     }
 }
