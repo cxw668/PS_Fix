@@ -5,6 +5,7 @@ use std::cell::Cell as StdCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, TryRecvError};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use photocraft_doc::Document;
@@ -48,6 +49,14 @@ struct ServedFonts {
 }
 
 type Served = Arc<Mutex<ServedFonts>>;
+
+/// The image named by the page URL's `imageCode` field, downloading for its startup import.
+struct StartupImport {
+    /// The document name derived from the image code.
+    name: String,
+    /// The platform download's answer.
+    rx: Receiver<Result<Vec<u8>, String>>,
+}
 
 pub fn start() {
     eframe::WebLogger::init(log::LevelFilter::Info).ok();
@@ -132,6 +141,7 @@ pub fn start() {
                         log::info!("image-editor-web: wgpu backend {:?}", rs.adapter.get_info().backend);
                         app.set_wgpu(rs);
                     }
+                    let startup_import = start_startup_import(&mut app);
                     let unsaved = Arc::new(AtomicBool::new(false));
                     guard_unload(unsaved.clone());
                     let overlays = match Overlays::new(&shell_document) {
@@ -146,6 +156,7 @@ pub fn start() {
                         app,
                         inbox,
                         place_inbox,
+                        startup_import,
                         unsaved,
                         served,
                         database,
@@ -331,6 +342,32 @@ fn query_params() -> Option<web_sys::UrlSearchParams> {
 /// Extract `access_token` from the page URL query string.
 fn access_token() -> Option<String> {
     query_params()?.get("access_token")
+}
+
+/// The page URL's `imageCode` query field, if any: the web shell downloads that image with the
+/// platform's `downloadImg` interface and opens it on the canvas at startup.
+fn startup_image_code() -> Option<String> {
+    let code = query_params()?.get("imageCode")?;
+    let code = code.trim();
+    (!code.is_empty()).then(|| code.to_owned())
+}
+
+/// Starts the startup import named by the page URL's `imageCode` field, if any. The download is
+/// fetched through the platform API service so it carries the page's token and environment; its
+/// answer is polled by [`WebShell::poll_startup_import`].
+fn start_startup_import(app: &mut PhotocraftApp) -> Option<StartupImport> {
+    let image_code = startup_image_code()?;
+    let ctx = app.ctx().clone();
+    let Some(api) = app.services.platform_api.as_mut() else {
+        log::warn!("page URL has an imageCode, but no platform API is installed");
+        return None;
+    };
+    let (reply, rx) = photocraft_ui_egui::PlatformApiReply::new(ctx);
+    // The URL search params decode the code; encode it again for the download query.
+    let encoded = String::from(js_sys::encode_uri_component(&image_code));
+    let url = photocraft_ui_egui::davinci_import::download_url(&encoded);
+    api(photocraft_ui_egui::PlatformRequest { url, body: None }, reply);
+    Some(StartupImport { name: crate::startup_image_name(&image_code), rx })
 }
 
 /// One platform API call: `POST` `url` with the JSON `body`, or `GET` it with no body. `url` is
@@ -853,6 +890,8 @@ struct WebShell {
     inbox: Inbox,
     /// Dropped files to place on the active document's canvas.
     place_inbox: PlaceInbox,
+    /// The page URL's `imageCode` download started at startup, until it answers.
+    startup_import: Option<StartupImport>,
     /// Read by the `beforeunload` listener ([`guard_unload`]).
     unsaved: Arc<AtomicBool>,
     served: Served,
@@ -870,6 +909,32 @@ struct WebShell {
 }
 
 impl WebShell {
+    /// Opens the image named by the page URL's `imageCode` field once its download answers:
+    /// successful bytes go through the inbox, which opens them as a document on the canvas.
+    fn poll_startup_import(&mut self, ctx: &egui::Context) {
+        let Some(import) = self.startup_import.take() else { return };
+        let answer = match import.rx.try_recv() {
+            Ok(answer) => answer,
+            Err(TryRecvError::Empty) => {
+                self.startup_import = Some(import);
+                return;
+            }
+            Err(TryRecvError::Disconnected) => Err("the platform request was dropped".to_owned()),
+        };
+        match answer {
+            Ok(bytes) => {
+                self.inbox.lock().unwrap_or_else(PoisonError::into_inner).push((import.name, bytes));
+                ctx.request_repaint();
+            }
+            Err(error) => {
+                log::error!("startup image import: {error}");
+                let message = i18n::fmt(i18n::t("Could not import the image from the page URL: {error}"), &[("error", &error)]);
+                photocraft_ui_egui::notices::error(&mut self.app, message);
+                ctx.request_repaint();
+            }
+        }
+    }
+
     fn save_presets(&mut self, ctx: &egui::Context) {
         let session = &self.app.session;
         if self.actions_revision != session.actions().list.revision() {
@@ -950,7 +1015,7 @@ impl WebShell {
         if let Some(overlays) = &mut self.overlays {
             let loading = self.app.davinci_import_loading();
             let card = self.app.davinci_prompt_card();
-            let importing = self.app.davinci_importing();
+            let importing = self.app.davinci_importing() || self.startup_import.is_some();
             overlays.sync(ctx, &self.canvas, self.app.image_overlays(), loading, card, importing);
         }
     }
@@ -1005,6 +1070,7 @@ impl eframe::App for WebShell {
                 }
             });
         }
+        self.poll_startup_import(ctx);
         self.serve_fonts(ctx);
         self.app.logic_frame(ctx, frame);
         self.save_presets(ctx);

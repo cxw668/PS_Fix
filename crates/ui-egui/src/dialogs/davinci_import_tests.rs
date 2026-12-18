@@ -31,9 +31,8 @@ const PAGE: &str = r#"{
 }"#;
 
 #[test]
-fn the_platform_page_yields_its_assets_and_page_count() {
-    let page = parse_page(PAGE.as_bytes()).expect("the platform's page parses");
-    assert_eq!((page.current, page.pages), (1, 3));
+fn the_platform_listing_yields_its_assets() {
+    let page = parse_page(PAGE.as_bytes()).expect("the platform's listing parses");
     assert_eq!(page.assets.len(), 1);
     let asset = &page.assets[0];
     assert_eq!(asset.id, 28757);
@@ -54,7 +53,7 @@ fn a_record_without_an_image_or_a_code_is_left_out() {
         {"id": 9, "title": "no code", "imageUrl": "https://example.invalid/9.png"},
         {"id": 10, "title": "nothing at all"}
     ]}}"#;
-    let page = parse_page(body.as_bytes()).expect("a page with one usable record parses");
+    let page = parse_page(body.as_bytes()).expect("a listing with one usable record parses");
     assert_eq!(page.assets.len(), 1);
     assert_eq!(page.assets[0].id, 7);
     assert_eq!(page.assets[0].title, "Generated 7", "a blank title falls back to the id");
@@ -68,12 +67,13 @@ fn the_import_calls_the_download_interface_with_the_image_code() {
     assert!(!super::download_url("img-1").contains(' '));
 }
 
-/// The request asks for what the dialog shows: the given page, newest first, images only.
+/// The request asks for one large listing: page 1 with pageSize 999, newest first, images only.
 #[test]
-fn the_request_names_the_page_and_the_image_type() {
-    let body: serde_json::Value = serde_json::from_str(&body(2)).expect("the request is JSON");
-    assert_eq!(body["pageNum"], 2);
-    assert_eq!(body["pageSize"], PAGE_SIZE);
+fn the_request_asks_for_one_large_listing() {
+    assert_eq!(PAGE_SIZE, 999);
+    let body: serde_json::Value = serde_json::from_str(&body()).expect("the request is JSON");
+    assert_eq!(body["pageNum"], 1);
+    assert_eq!(body["pageSize"], 999);
     assert_eq!(body["sortedByCreatedTimeDesc"], true);
     assert_eq!(body["generatedType"], "IMAGE");
 }
@@ -128,7 +128,7 @@ fn the_search_narrows_the_rows_and_the_import() {
     let assets = vec![asset(1, "Sunset"), asset(2, "Sunrise"), asset(3, "Portrait")];
     let state = State {
         generated: TabState {
-            page: AssetPage { assets, current: 1, pages: 1 },
+            page: AssetPage { assets },
             status: Status::Ready,
             query: "sun".to_owned(),
             ..TabState::default()
@@ -142,8 +142,8 @@ fn the_search_narrows_the_rows_and_the_import() {
     assert_eq!(picked, vec!["Sunset".to_owned()], "the hidden row is left out of the import");
 }
 
-/// Several picked rows each become an import, in page order; a row hidden by the search is not
-/// picked, so it is not imported.
+/// Several picked rows each become an import, in the listing's order; a row hidden by the search
+/// is not picked, so it is not imported.
 #[test]
 fn picked_rows_each_yield_an_import() {
     let assets = vec![
@@ -153,7 +153,7 @@ fn picked_rows_each_yield_an_import() {
     ];
     let state = State {
         generated: TabState {
-            page: AssetPage { assets, current: 1, pages: 1 },
+            page: AssetPage { assets },
             status: Status::Ready,
             ..TabState::default()
         },
@@ -167,7 +167,7 @@ fn picked_rows_each_yield_an_import() {
             ("Sunset".to_owned(), super::download_url("code-1")),
             ("Portrait".to_owned(), super::download_url("code-3")),
         ],
-        "every selected shown row is imported, in page order"
+        "every selected shown row is imported, in listing order"
     );
 }
 
@@ -210,16 +210,15 @@ fn the_prompt_is_read_and_searched() {
         {"id": 1, "title": "untitled", "prompt": "a cat coding", "imageUrl": "https://example.invalid/1.png", "mediaCode": "code-1"},
         {"id": 2, "title": "Second", "imageUrl": "https://example.invalid/2.png", "mediaCode": "code-2"}
     ]}}"#;
-    let page = parse_page(body.as_bytes()).expect("the page parses");
+    let page = parse_page(body.as_bytes()).expect("the listing parses");
     assert_eq!(page.assets[0].prompt, "a cat coding");
     assert_eq!(page.assets[1].prompt, "Second", "a missing prompt falls back to the title");
-    let mut tab = TabState {
+    let tab = TabState {
         page,
         status: Status::Ready,
         query: "coding".to_owned(),
         ..TabState::default()
     };
-    tab.fetched.insert(1, tab.page.assets.clone());
     let shown: Vec<u64> = visible_assets(&tab).iter().map(|a| a.id).collect();
     assert_eq!(shown, vec![1], "the search reads the prompt");
 }
@@ -231,9 +230,9 @@ fn the_brand_assets_listing_is_a_bare_page_path() {
     assert_eq!(BRAND_LIST_PATH, "/api/config/posterMaterial/page");
     assert!(BRAND_LIST_PATH.starts_with("/api/"));
     assert!(!BRAND_LIST_PATH.contains('?'));
-    let body: serde_json::Value = serde_json::from_str(&brand_body(2)).expect("the request is JSON");
-    assert_eq!(body["currentPage"], 2);
-    assert_eq!(body["pageSize"], PAGE_SIZE);
+    let body: serde_json::Value = serde_json::from_str(&brand_body()).expect("the request is JSON");
+    assert_eq!(body["currentPage"], 1);
+    assert_eq!(body["pageSize"], 999);
     assert!(body.get("pageNum").is_none(), "the brand-assets page parameter is currentPage, not pageNum");
 }
 
@@ -243,7 +242,6 @@ fn the_brand_assets_listing_is_a_bare_page_path() {
 #[test]
 fn brand_assets_read_the_material_fields_for_the_dom_and_import() {
     let page = parse_brand_page(BRAND_PAGE.as_bytes()).expect("the brand material parses");
-    assert_eq!((page.current, page.pages), (1, 1));
     assert_eq!(page.assets.len(), 1);
     let asset = &page.assets[0];
     assert_eq!(asset.id, 3333);
@@ -255,15 +253,14 @@ fn brand_assets_read_the_material_fields_for_the_dom_and_import() {
 }
 
 /// The brand-assets page API may wrap its records in a page object like generated images; a
-/// missing preview falls back to `imageUrl`, and pages beyond the first stay pageable.
+/// missing preview falls back to `imageUrl`.
 #[test]
-fn brand_assets_read_a_paged_answer_and_fall_back_to_image_url() {
+fn brand_assets_read_a_records_answer_and_fall_back_to_image_url() {
     let body = r#"{"code":"0","message":"Success","result":{"current":1,"pages":2,"records":[
         {"id": 1, "materialName": "Foreground", "materialCode": "m-1", "previewUrl": null, "imageUrl": "https://example.invalid/1.png", "gmtCreated": "2026-01-01 00:00:00"},
         {"id": 2, "imageName": "Fallback name", "materialCode": "m-2", "previewUrl": "https://example.invalid/2-preview.png", "imageUrl": "https://example.invalid/2.png"}
     ]}}"#;
-    let page = parse_brand_page(body.as_bytes()).expect("a paged brand answer parses");
-    assert_eq!((page.current, page.pages), (1, 2));
+    let page = parse_brand_page(body.as_bytes()).expect("a brand answer with records parses");
     assert_eq!(page.assets.len(), 2);
     assert_eq!(page.assets[0].url, "https://example.invalid/1.png", "a null previewUrl uses imageUrl");
     assert_eq!(page.assets[1].title, "Fallback name", "a missing materialName uses imageName");
@@ -306,7 +303,6 @@ fn an_xml_brand_answer_is_read_as_json() {
   <success>true</success>
 </ResultInfo>"#;
     let page = parse_brand_page(body.as_bytes()).expect("the XML brand answer parses");
-    assert_eq!((page.current, page.pages), (1, 3));
     assert_eq!(page.assets.len(), 2, "the outer records list holds the two records, not their nested details");
     let first = &page.assets[0];
     assert_eq!(first.id, 3333);
@@ -320,7 +316,7 @@ fn an_xml_brand_answer_is_read_as_json() {
 }
 
 /// Some XML serializers wrap the repeated records in an outer `<records>` element, leaving
-/// `result.records.records` as the array; that shape lists the page's records too.
+/// `result.records.records` as the array; that shape lists the listing's records too.
 #[test]
 fn an_xml_records_wrapper_lists_its_records() {
     let body = r#"<ResultInfo><code>0</code><message>Success</message><result><records>
@@ -328,7 +324,6 @@ fn an_xml_records_wrapper_lists_its_records() {
       <records><id>2</id><materialName>Second</materialName><materialCode>m-2</materialCode><previewUrl>https://example.invalid/2.png</previewUrl></records>
     </records><total>2</total><size>20</size><current>1</current><pages>1</pages></result><success>true</success></ResultInfo>"#;
     let page = parse_brand_page(body.as_bytes()).expect("the wrapped XML records parse");
-    assert_eq!((page.current, page.pages), (1, 1));
     let titles: Vec<&str> = page.assets.iter().map(|asset| asset.title.as_str()).collect();
     assert_eq!(titles, vec!["First", "Second"]);
 }
@@ -352,35 +347,26 @@ fn brand_asset_picks_download_with_material_code() {
     assert_eq!(picked, vec![("cat-in-class.png".to_owned(), "/api/aidraw/downloadImg?imageCode=afca401bd4cd4cd5b94e65b057adc3e6".to_owned())]);
 }
 
-/// The search covers the current tab's fetched pages, not only the page on screen; the empty
-/// query still shows only the page on screen, and missing pages are requested one at a time.
+/// The search covers every asset in the tab's single listing: a search match on any asset is
+/// shown, and clearing the query shows the whole listing again.
 #[test]
-fn search_reads_every_fetched_page_of_the_tab() {
+fn search_reads_the_single_listing() {
     let mut tab = TabState {
-        page: AssetPage { assets: vec![asset(1, "Sunset")], current: 1, pages: 3 },
+        page: AssetPage {
+            assets: vec![asset(1, "Sunset"), asset(2, "Portrait"), asset(3, "Portrait sketch")],
+        },
         status: Status::Ready,
         query: "portrait".to_owned(),
         ..TabState::default()
     };
-    tab.fetched.insert(1, vec![asset(1, "Sunset")]);
-    tab.fetched.insert(2, vec![asset(2, "Portrait")]);
     let shown: Vec<u64> = visible_assets(&tab).iter().map(|a| a.id).collect();
-    assert_eq!(shown, vec![2], "a match on another fetched page is shown");
-    assert_eq!(tab.next_missing_page(), Some(3), "the page not fetched yet is requested next");
-    assert!(!tab.search_complete());
-
+    assert_eq!(shown, vec![2, 3], "every matching asset in the listing is shown");
     tab.query.clear();
-    let page_only: Vec<u64> = visible_assets(&tab).iter().map(|a| a.id).collect();
-    assert_eq!(page_only, vec![1], "with no search only the page on screen shows");
-
-    tab.query = "portrait".to_owned();
-    tab.fetched.insert(3, vec![asset(3, "Portrait sketch")]);
-    assert!(tab.search_complete());
-    let shown: Vec<u64> = visible_assets(&tab).iter().map(|a| a.id).collect();
-    assert_eq!(shown, vec![2, 3], "every fetched page is searched in page order");
+    let all: Vec<u64> = visible_assets(&tab).iter().map(|a| a.id).collect();
+    assert_eq!(all, vec![1, 2, 3], "with no search the whole listing shows");
 }
 
-/// 返回平台 `POST /api/generated` 的多记录分页回答（code "0"），供本地 mock 调试用。
+/// 返回平台 `POST /api/generated` 的多记录列表回答（单次 pageSize=999，code "0"），供本地 mock 调试用。
 pub fn mock_multi_asset_page() -> String {
     serde_json::to_string(&serde_json::json!({
         "code": "0",
@@ -413,7 +399,7 @@ pub fn mock_multi_asset_page() -> String {
             ]
         }
     }))
-    .expect("mock page serializes")
+    .expect("mock listing serializes")
 }
 
 /// 读取 `mock/images/` 目录下全部 PNG，按文件名排序返回 `(name, bytes)`。
@@ -491,7 +477,7 @@ pub fn take_place_inbox(svc: &crate::Services) -> Vec<(DocId, String, Vec<u8>)> 
 /// 每张图都会被推入放置队列（一张图 = 一个图层）。
 #[test]
 fn multiple_picks_each_yield_a_download_and_a_layer() {
-    let page = parse_page(mock_multi_asset_page().as_bytes()).expect("page parses");
+    let page = parse_page(mock_multi_asset_page().as_bytes()).expect("listing parses");
     assert_eq!(page.assets.len(), 3);
 
     let state = State {
@@ -517,7 +503,7 @@ fn multiple_picks_each_yield_a_download_and_a_layer() {
         .collect();
     assert_eq!(codes, vec!["img-101", "img-102", "img-103"]);
 
-    assert!(!matches!(state.active().status, Status::Loading), "page is ready, not loading");
+    assert!(!matches!(state.active().status, Status::Loading), "listing is ready, not loading");
 }
 
 /// `Services::place_inbox` 能被构造并取出（与 `take()` 中的推送配对使用）。

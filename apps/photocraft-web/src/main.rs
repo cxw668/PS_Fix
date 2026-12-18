@@ -16,7 +16,9 @@
 //! allocated, so the memory gates and the low-memory warning can be seen without gigabytes of
 //! images (diagnostics only). `?env=dev|sit|uat|prd` and `?access_token=...` are the host
 //! platform's fields: the page reads them, and the web shell carries `env` on every API call as
-//! the `X-Platform-Env` header, which the reverse proxy reads to pick the backend.
+//! the `X-Platform-Env` header, which the reverse proxy reads to pick the backend. `?imageCode=...`
+//! downloads that image with `GET /api/aidraw/downloadImg?imageCode=...` at startup and opens it
+//! on the canvas.
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
@@ -50,6 +52,14 @@ fn platform_env(field: Option<&str>) -> Option<&'static str> {
     }
 }
 
+/// A safe document name for an image downloaded from the page URL's `imageCode` field: ASCII
+/// letters, digits, `-` and `_` are kept, the rest dropped, and the name is never empty.
+#[cfg(any(target_arch = "wasm32", test))]
+fn startup_image_name(image_code: &str) -> String {
+    let name: String = image_code.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')).take(80).collect();
+    if name.is_empty() { "image".to_owned() } else { name }
+}
+
 /// A platform image URL as a path on this site's own origin. The interface returns absolute URLs
 /// on the platform's APIM host (`https://<host>/medagen/<tenant>/api/…`, or `/mediagen/…` for
 /// brand assets), which sends no CORS headers, so a fetch of the absolute URL cannot read the
@@ -75,7 +85,7 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use crate::{media_path, platform_env};
+    use crate::{media_path, platform_env, startup_image_name};
 
     /// The page URL's `env` field names the platform API backend. Anything else is no choice:
     /// the reverse proxy keeps its `prd` default, so a stray value never switches environments.
@@ -89,6 +99,16 @@ mod tests {
             assert_eq!(platform_env(Some(other)), None, "{other:?} names no backend");
         }
         assert_eq!(platform_env(None), None);
+    }
+
+    /// A page opened with `?imageCode=…` names the downloaded document after that code without
+    /// letting URL text become a path-like document name.
+    #[test]
+    fn a_page_image_code_names_the_document_safely() {
+        assert_eq!(startup_image_name("img-28757"), "img-28757");
+        assert_eq!(startup_image_name("../../etc/passwd"), "etcpasswd", "path characters are dropped");
+        assert_eq!(startup_image_name("  "), "image", "an empty code still names the document");
+        assert_eq!(startup_image_name(&"a".repeat(200)).len(), 80, "a long code is capped");
     }
 
     /// A generated image's absolute URL points at the platform's APIM host, which a fetch cannot

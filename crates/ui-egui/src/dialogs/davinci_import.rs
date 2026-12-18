@@ -2,19 +2,19 @@
 //! as documents.
 //!
 //! Two tabs share the gallery. **Generated** lists `POST /api/generated` (`generatedType: "IMAGE"`,
-//! newest first, `pageSize` per page). **Brand Assets** lists `POST
-//! /api/config/posterMaterial/page` (paged the same way). Both calls go to the site's own origin
-//! as bare paths with no query field: the reverse proxy picks the backend host from the call's
-//! `X-Platform-Env` header, which the web shell sets from the page URL's `env` field (`dev`,
-//! `sit`, `uat` or `prd`). The page's `access_token` travels as `Authorization: Bearer …`.
+//! newest first). **Brand Assets** lists `POST /api/config/posterMaterial/page`. Both ask for
+//! page 1 with `pageSize` 999, so the whole listing arrives in one request and the gallery does
+//! not page through results. Both calls go to the site's own origin as bare paths with no query
+//! field: the reverse proxy picks the backend host from the call's `X-Platform-Env` header, which
+//! the web shell sets from the page URL's `env` field (`dev`, `sit`, `uat` or `prd`). The page's
+//! `access_token` travels as `Authorization: Bearer …`.
 //!
 //! Only the browser build can do this: the platform API and the token come from the page. On the
 //! desktop the menu item reports that instead of opening an empty gallery.
 //!
-//! The search covers every page fetched for the current tab, not only the page on screen: while a
-//! search is active the shelf fetches the tab's remaining pages and the rows show every match.
+//! The search narrows the current tab's listing by title or prompt.
 //!
-//! The dialog owns the pages it shows, the rows the user picked and where it drew each visible
+//! The dialog owns the listing it shows, the rows the user picked and where it drew each visible
 //! thumbnail. [`Shelf`] (on the app, `PhotocraftApp::davinci`) holds the requests in flight and
 //! the images being imported; [`take`] starts what the dialog asks for, answers it, and hands each
 //! imported image to the app: with a document open it is placed as a layer on that document
@@ -29,7 +29,6 @@
 //! forwards to the backend the call's `X-Platform-Env` header selects.
 
 use std::cell::RefCell;
-use std::collections::{BTreeMap, HashSet};
 use std::sync::mpsc::{Receiver, TryRecvError};
 
 use craft::behavior::Selection;
@@ -57,8 +56,9 @@ pub const LIST_PATH: &str = "/api/generated";
 /// The platform's brand-assets listing, on the site's own origin.
 pub const BRAND_LIST_PATH: &str = "/api/config/posterMaterial/page";
 
-/// How many assets one page holds.
-pub const PAGE_SIZE: u32 = 20;
+/// How many assets the gallery asks the platform's page API for in its single listing request,
+/// large enough to return the whole listing without paging.
+pub const PAGE_SIZE: u32 = 999;
 
 /// The side of a grid item's square thumbnail, in points.
 const GRID_THUMB_SIDE: f32 = 140.0;
@@ -111,11 +111,11 @@ impl Tab {
         }
     }
 
-    /// The request body asking for `page` of this tab's listing.
-    pub fn body(self, page: u32) -> String {
+    /// The request body asking for this tab's listing.
+    pub fn body(self) -> String {
         match self {
-            Tab::Generated => body(page),
-            Tab::BrandAssets => brand_body(page),
+            Tab::Generated => body(),
+            Tab::BrandAssets => brand_body(),
         }
     }
 
@@ -146,20 +146,16 @@ pub struct Asset {
     pub created: String,
 }
 
-/// One page of the listing.
+/// One listing answer: the assets the platform returned.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AssetPage {
     pub assets: Vec<Asset>,
-    /// The page this is, from 1.
-    pub current: u32,
-    /// How many pages there are; 0 when the platform did not say.
-    pub pages: u32,
 }
 
-/// The request body for `page` of the generated listing: newest first, images only.
-pub fn body(page: u32) -> String {
+/// The request body for the generated listing: one large page, newest first, images only.
+pub fn body() -> String {
     json!({
-        "pageNum": page,
+        "pageNum": 1,
         "pageSize": PAGE_SIZE,
         "sortedByCreatedTimeDesc": true,
         "generatedType": "IMAGE",
@@ -167,10 +163,10 @@ pub fn body(page: u32) -> String {
     .to_string()
 }
 
-/// The request body for `page` of the brand-assets listing.
-pub fn brand_body(page: u32) -> String {
+/// The request body for the brand-assets listing: one large page.
+pub fn brand_body() -> String {
     json!({
-        "currentPage": page,
+        "currentPage": 1,
         "pageSize": PAGE_SIZE,
     })
     .to_string()
@@ -184,7 +180,7 @@ pub fn download_url(image_code: &str) -> String {
 }
 
 /// Reads the generated listing from the platform's answer:
-/// `{"code":"0","message":"Success","result":{"current":1,"pages":3,"records":[…]}}`.
+/// `{"code":"0","message":"Success","result":{"records":[…]}}`.
 ///
 /// A `code` other than `"0"` is the platform's refusal and reports its `message`. An answer with
 /// no `result.records` list is broken, not empty: it is an error, so an unusable answer never
@@ -196,9 +192,9 @@ pub fn parse_page(bytes: &[u8]) -> Result<AssetPage, String> {
 }
 
 /// Reads the brand-assets listing from the platform's answer. The page API answers with either a
-/// paged `result` (`{"records":[…],"current":1,"pages":2}`) or a single material record as
-/// `result` itself (`{"code":"0","result":{"materialName":…,"materialCode":…,"imageUrl":…}}`).
-/// The answer may be XML (`<ResultInfo><code>0</code>…`) instead of JSON; it is read as JSON.
+/// `result` holding `records` or a single material record as `result` itself
+/// (`{"code":"0","result":{"materialName":…,"materialCode":…,"imageUrl":…}}`). The answer may be
+/// XML (`<ResultInfo><code>0</code>…`) instead of JSON; it is read as JSON.
 pub fn parse_brand_page(bytes: &[u8]) -> Result<AssetPage, String> {
     parse_page_for(Tab::BrandAssets, bytes)
 }
@@ -267,23 +263,6 @@ fn records_of(map: &serde_json::Map<String, Value>) -> Option<&Vec<Value>> {
     })
 }
 
-/// The page number and page count from a page object's numeric fields, which may be strings in
-/// XML-derived JSON.
-fn page_numbers(map: &serde_json::Map<String, Value>) -> (u32, u32) {
-    let number = |keys: &[&str]| {
-        keys.iter().find_map(|key| {
-            map.get(*key).and_then(|value| value.as_u64().or_else(|| value.as_str().and_then(|text| text.trim().parse().ok())))
-        })
-    };
-    let current = number(&["current", "currentPage", "pageNum", "page"]).and_then(|n| u32::try_from(n).ok()).unwrap_or_default();
-    let pages = number(&["pages"]).and_then(|n| u32::try_from(n).ok()).or_else(|| {
-        let total = number(&["total", "totalCount"])?;
-        let size = number(&["size", "pageSize"]).filter(|s| *s > 0).unwrap_or(u64::from(PAGE_SIZE));
-        u32::try_from(total.div_ceil(size)).ok()
-    }).unwrap_or_default();
-    (current, pages)
-}
-
 fn parse_page_for(tab: Tab, bytes: &[u8]) -> Result<AssetPage, String> {
     let value = parse_answer(bytes)?;
     let code = value.get("code");
@@ -294,18 +273,17 @@ fn parse_page_for(tab: Tab, bytes: &[u8]) -> Result<AssetPage, String> {
         return Err(format!("the platform refused the request ({code}): {message}"));
     }
     let result = value.get("result").filter(|r| r.is_object() || r.is_array()).ok_or("the platform answer has no `result`")?;
-    let (records, current, pages) = match result {
-        Value::Array(items) => (items.as_slice(), 1, 1),
+    let records: &[Value] = match result {
+        Value::Array(items) => items.as_slice(),
         Value::Object(map) => {
             let single = match tab {
                 Tab::Generated => asset_of(result).is_some(),
                 Tab::BrandAssets => brand_asset_of(result).is_some(),
             };
             if single {
-                (std::slice::from_ref(result), 1, 1)
+                std::slice::from_ref(result)
             } else if let Some(records) = records_of(map) {
-                let (current, pages) = page_numbers(map);
-                (records.as_slice(), current, pages)
+                records.as_slice()
             } else {
                 return Err("the platform answer has no `result.records` list".into());
             }
@@ -319,7 +297,7 @@ fn parse_page_for(tab: Tab, bytes: &[u8]) -> Result<AssetPage, String> {
             Tab::BrandAssets => brand_asset_of(record),
         })
         .collect();
-    Ok(AssetPage { assets, current, pages })
+    Ok(AssetPage { assets })
 }
 
 /// One record as a generated asset, from the fields the gallery uses.
@@ -421,7 +399,7 @@ pub fn asset_matches(query: &str, asset: &Asset) -> bool {
     matches(query, &asset.title) || matches(query, &asset.prompt)
 }
 
-/// The indices of `assets` whose title or prompt matches `query`, in the page's order.
+/// The indices of `assets` whose title or prompt matches `query`, in the listing's order.
 pub fn matching(query: &str, assets: &[Asset]) -> Vec<usize> {
     assets.iter().enumerate().filter(|(_, asset)| asset_matches(query, asset)).map(|(at, _)| at).collect()
 }
@@ -429,31 +407,23 @@ pub fn matching(query: &str, assets: &[Asset]) -> Vec<usize> {
 /// How the dialog's last request went.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Status {
-    /// No page has arrived yet.
+    /// No listing has arrived yet.
     #[default]
     Loading,
-    /// The page shown is the listing's.
+    /// The listing shown is the platform's.
     Ready,
     /// The request failed; the text is shown and reported.
     Failed(String),
 }
 
-/// One tab's listing: the page on screen, the pages fetched for global search, and the search.
+/// One tab's listing and search.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TabState {
     pub page: AssetPage,
     pub status: Status,
-    /// The page to ask for, once: the dialog sets it, [`take`] starts the request.
-    pub requested: Option<u32>,
-    /// The search field: a fuzzy match on titles over every fetched page of this tab.
+    /// The search field: a fuzzy match on titles and prompts over the tab's listing.
     pub query: String,
-    /// Every page fetched for this tab, keyed by its page number, for global search.
-    fetched: BTreeMap<u32, Vec<Asset>>,
-    /// A background search page that failed, shown until the query changes or the tab refreshes.
-    search_error: Option<String>,
-    /// The query the last pass saw, so a changed query retries a failed search.
-    last_query: String,
-    /// Whether the tab's first request has been asked for.
+    /// Whether the tab's listing has been requested.
     started: bool,
 }
 
@@ -462,53 +432,19 @@ impl TabState {
         if !self.started {
             self.started = true;
             self.status = Status::Loading;
-            self.requested = Some(1);
         }
     }
 
-    /// Every fetched asset of this tab, in page order, each id once.
-    fn assets_all(&self) -> Vec<&Asset> {
-        let mut seen = HashSet::new();
-        let mut out = Vec::new();
-        for assets in self.fetched.values() {
-            for asset in assets {
-                if seen.insert(asset.id) {
-                    out.push(asset);
-                }
-            }
-        }
-        for asset in &self.page.assets {
-            if seen.insert(asset.id) {
-                out.push(asset);
-            }
-        }
-        out
-    }
-
-    /// Whether every page the listing reported has been fetched for global search.
-    fn search_complete(&self) -> bool {
-        self.page.pages == 0 || (1..=self.page.pages).all(|page| self.fetched.contains_key(&page))
-    }
-
-    /// The next page still missing from this tab's cache, if any.
-    fn next_missing_page(&self) -> Option<u32> {
-        let pages = self.page.pages;
-        if pages == 0 {
-            return None;
-        }
-        (1..=pages).find(|page| !self.fetched.contains_key(page))
-    }
-
-    /// The rows to show: the page on screen when not searching, else every fetched match.
+    /// The rows to show: the listing when not searching, else its matching assets.
     pub fn visible(&self) -> Vec<Asset> {
         if self.query.trim().is_empty() {
             return self.page.assets.clone();
         }
-        self.assets_all().into_iter().filter(|asset| asset_matches(&self.query, asset)).cloned().collect()
+        self.page.assets.iter().filter(|asset| asset_matches(&self.query, asset)).cloned().collect()
     }
 }
 
-/// The rows a tab shows for its current search and page.
+/// The rows a tab shows for its current search.
 pub fn visible_assets(tab: &TabState) -> Vec<Asset> {
     tab.visible()
 }
@@ -552,8 +488,8 @@ impl State {
         }
     }
 
-    /// Switches tabs: starts the newly shown tab's first page if it never loaded, and drops the
-    /// old tab's drawn thumbnails.
+    /// Switches tabs: starts the newly shown tab if it never loaded, and drops the old tab's
+    /// drawn thumbnails.
     fn switch_tab(&mut self, tab: Tab) -> bool {
         if self.tab == tab {
             return false;
@@ -588,8 +524,8 @@ fn loading_text(tab: Tab) -> &'static str {
 
 fn empty_text(tab: Tab) -> &'static str {
     match tab {
-        Tab::Generated => tl!("No generated images on this page."),
-        Tab::BrandAssets => tl!("No brand assets on this page."),
+        Tab::Generated => tl!("No generated images returned."),
+        Tab::BrandAssets => tl!("No brand assets returned."),
     }
 }
 
@@ -730,7 +666,7 @@ fn quick_import_button(ui: &mut egui::Ui, tokens: &Tokens, prompt: &str) -> bool
     response.clicked()
 }
 
-/// The gallery dialog: one page (or one tab's search results) and the page controls.
+/// The gallery dialog: one tab's listing and its search field.
 pub struct DaVinciImport {
     pub(crate) state: State,
     selected: Selection<u64>,
@@ -748,12 +684,11 @@ impl StackDialog for DaVinciImport {
     }
 
     fn show(&mut self, ui: &mut egui::Ui, _stack: &DialogStack) -> Option<DialogResult<Vec<(String, String)>>> {
-        // The pass edits these through the form's bindings; they go back on every path (a page turn
+        // The pass edits these through the form's bindings; they go back on every path (a refresh
         // starts empty; the search text carries over).
         let mut state = std::mem::take(&mut self.state);
         let mut selected = std::mem::take(&mut self.selected);
         let busy = matches!(state.active().status, Status::Loading);
-        let mut go: Option<u32> = None;
         let mut refresh = false;
         let mut activate: Option<u64> = None;
         let mut previous_tab = state.tab;
@@ -797,41 +732,17 @@ impl StackDialog for DaVinciImport {
                         }
                     }
                 }
-                // Search covers every page fetched for this tab; the shelf fetches the remaining
-                // pages while the query is non-empty.
+                // Search narrows the tab's listing by title and prompt.
                 TextField::search(search_label(tab), Bind::bound(&mut tab_state.query)).id_salt("davinci-search").show(ui);
-                if tab_state.query != tab_state.last_query {
-                    tab_state.last_query = tab_state.query.clone();
-                    tab_state.search_error = None;
-                }
                 let searching = !tab_state.query.trim().is_empty();
                 let visible = tab_state.visible();
-                if matches!(tab_state.status, Status::Ready) && searching {
-                    if let Some(error) = &tab_state.search_error {
-                        Notice::new(Tone::Bad, error.clone()).layout(NoticeLayout::Inline).show(ui);
-                    } else if !tab_state.search_complete() {
-                        Text::new(tl!("Loading all pages to search…")).show(ui);
-                    } else if visible.is_empty() {
-                        Text::new(no_match_text(tab)).show(ui);
-                    }
+                if matches!(tab_state.status, Status::Ready) && searching && visible.is_empty() {
+                    Text::new(no_match_text(tab)).show(ui);
                 }
                 asset_grid(ui, &visible, &mut selected, &slots, &mut activate, &mut prompt_card);
                 Row::new().show(ui, |ui, _| {
                     let busy = matches!(tab_state.status, Status::Loading);
-                    let current = tab_state.page.current.max(1);
-                    if !searching {
-                        if Button::new(tl!("Previous")).enabled(!busy && current > 1).show(ui).clicked() {
-                            go = Some(current - 1);
-                        }
-                        if Button::new(tl!("Next")).enabled(!busy && tab_state.page.pages > current).show(ui).clicked() {
-                            go = Some(current + 1);
-                        }
-                        if tab_state.page.pages > 0 {
-                            Text::new(format!("{current}/{}", tab_state.page.pages)).show(ui);
-                        }
-                    }
                     if Button::new(tl!("Refresh")).enabled(!busy).show(ui).clicked() {
-                        go = Some(current);
                         refresh = true;
                     }
                 });
@@ -840,16 +751,11 @@ impl StackDialog for DaVinciImport {
         // The form's accepted value is the state as it stands; a cancelled one changes nothing.
         let answer = shown.accepted.as_ref().map(|accepted| picks(accepted, &selected));
         state.slots = slots.into_inner();
-        if let Some(page) = go {
+        if refresh {
             let tab_state = state.active_mut();
             tab_state.page = AssetPage::default();
             tab_state.status = Status::Loading;
-            tab_state.requested = Some(page);
             tab_state.started = true;
-            tab_state.search_error = None;
-            if refresh {
-                tab_state.fetched.clear();
-            }
             selected = Selection::default();
             state.slots.clear();
             prompt_card = None;
@@ -881,8 +787,6 @@ impl StackDialog for DaVinciImport {
         let visible = visible_assets(active);
         Some(json!({
             "tab": self.state.tab.key(),
-            "page": active.page.current,
-            "pages": active.page.pages,
             "status": match &active.status {
                 Status::Loading => "loading",
                 Status::Ready => "ready",
@@ -891,15 +795,12 @@ impl StackDialog for DaVinciImport {
             "assets": active.page.assets.iter().map(|a| json!({"id": a.id, "title": a.title, "prompt": a.prompt, "url": a.url, "imageCode": a.mediaCode, "created": a.created})).collect::<Vec<_>>(),
             "shown": visible.iter().map(|a| a.id).collect::<Vec<_>>(),
             "query": active.query,
-            "searching": !active.query.trim().is_empty() && !active.search_complete(),
-            "searchError": active.search_error,
             "selected": self.selected.items,
         }))
     }
 
-    /// `tab` switches the source (`generated` or `brandAssets`); `page` opens another page's
-    /// listing; `query` narrows the tab's fetched assets by title or prompt; `selected` picks the
-    /// rows Import acts on.
+    /// `tab` switches the source (`generated` or `brandAssets`); `query` narrows the tab's
+    /// listing by title or prompt; `selected` picks the rows Import acts on.
     fn set_json_field(&mut self, ctx: &egui::Context, field: &str, value: Value) -> Result<(), String> {
         match field {
             "tab" => {
@@ -909,27 +810,9 @@ impl StackDialog for DaVinciImport {
                     self.selected = Selection::default();
                 }
             }
-            "page" => {
-                let page = value
-                    .as_u64()
-                    .and_then(|n| u32::try_from(n).ok())
-                    .filter(|n| *n > 0)
-                    .ok_or_else(|| format!("field `page` takes a page number from 1, got {value}"))?;
-                let tab_state = self.state.active_mut();
-                tab_state.page = AssetPage::default();
-                tab_state.status = Status::Loading;
-                tab_state.requested = Some(page);
-                tab_state.started = true;
-                tab_state.search_error = None;
-                self.selected = Selection::default();
-                self.state.slots.clear();
-            }
             "query" => {
                 let query = value.as_str().ok_or_else(|| format!("field `query` takes a string, got {value}"))?.to_owned();
-                let tab_state = self.state.active_mut();
-                tab_state.last_query = query.clone();
-                tab_state.search_error = None;
-                tab_state.query = query;
+                self.state.active_mut().query = query;
             }
             "selected" => {
                 let ids: Vec<u64> = value
@@ -978,7 +861,7 @@ fn platform_available(app: &PhotocraftApp) -> bool {
     }
 }
 
-/// Opens the gallery and asks for its first page. `Err` when this build has no platform API.
+/// Opens the gallery and asks for its listing. `Err` when this build has no platform API.
 pub fn open(app: &mut PhotocraftApp) -> Result<DialogId, String> {
     if !platform_available(app) {
         return Err(missing_platform().to_owned());
@@ -991,10 +874,10 @@ pub fn open(app: &mut PhotocraftApp) -> Result<DialogId, String> {
 /// The requests in flight and what they brought back.
 #[derive(Default)]
 pub struct Shelf {
-    /// The listing pages in flight: tab, page, whether it serves a search, and the answer.
-    listings: Vec<(Tab, u32, bool, Receiver<Result<Vec<u8>, String>>)>,
-    /// The listing page being fetched, so one request goes out at a time.
-    listing_waiting: Option<(Tab, u32, bool)>,
+    /// The listing requests in flight: tab and the answer.
+    listings: Vec<(Tab, Receiver<Result<Vec<u8>, String>>)>,
+    /// The tab whose listing is being fetched, so one request goes out at a time.
+    listing_waiting: Option<Tab>,
     /// Images being fetched for import, by the document's name.
     imports: Vec<(String, Receiver<Result<Vec<u8>, String>>)>,
     /// Failures to report as notices.
@@ -1032,9 +915,9 @@ fn request(_app: &mut PhotocraftApp, _url: String, _body: Option<String>) -> Opt
     None
 }
 
-/// The result pump: starts the dialog's requests, answers its page and opens the imported images.
-/// (The thumbnails' positions are the dialog's own state, which the browser shell reads through
-/// [`PhotocraftApp::image_overlays`](crate::PhotocraftApp::image_overlays) after the pass.)
+/// The result pump: starts the dialog's requests, answers its listing and opens the imported
+/// images. (The thumbnails' positions are the dialog's own state, which the browser shell reads
+/// through [`PhotocraftApp::image_overlays`](crate::PhotocraftApp::image_overlays) after the pass.)
 pub(crate) fn take(app: &mut PhotocraftApp, ctx: &egui::Context) {
     // An import the dialog finished: fetch each picked image; the inbox opens it as a document.
     if let Some(DialogResult::Ok(picks)) = app.framework.dialogs.take::<DaVinciImport>() {
@@ -1049,99 +932,77 @@ pub(crate) fn take(app: &mut PhotocraftApp, ctx: &egui::Context) {
 
     // The answers that arrived since the last pass.
     let mut listings = Vec::new();
-    app.davinci.listings.retain(|(tab, page, search, rx)| match rx.try_recv() {
+    app.davinci.listings.retain(|(tab, rx)| match rx.try_recv() {
         Ok(answer) => {
-            listings.push((*tab, *page, *search, answer));
+            listings.push((*tab, answer));
             false
         }
         Err(TryRecvError::Empty) => true,
         Err(TryRecvError::Disconnected) => {
-            listings.push((*tab, *page, *search, Err("the platform request was dropped".to_owned())));
+            listings.push((*tab, Err("the platform request was dropped".to_owned())));
             false
         }
     });
-    for (tab, page, search, answer) in listings {
+    for (tab, answer) in listings {
         app.davinci.listing_waiting = None;
         let parsed = answer.and_then(|bytes| tab.parse_page(&bytes));
         if let Some(dialog) = app.framework.dialogs.get_mut::<DaVinciImport>() {
             let active = dialog.state.tab == tab;
             match parsed {
                 Ok(listing) => {
-                    {
-                        let tab_state = dialog.state.tab_state_mut(tab);
-                        tab_state.started = true;
-                        if search {
-                            // A search page fetched before the tab was refreshed or turned is stale.
-                            if tab_state.status == Status::Ready {
-                                tab_state.fetched.insert(page, listing.assets);
-                            }
-                        } else {
-                            tab_state.fetched.insert(page, listing.assets.clone());
-                            tab_state.page = listing;
-                            tab_state.status = Status::Ready;
-                            tab_state.search_error = None;
-                        }
-                    }
-                    if active && !search {
+                    let tab_state = dialog.state.tab_state_mut(tab);
+                    tab_state.started = true;
+                    tab_state.page = listing;
+                    tab_state.status = Status::Ready;
+                    if active {
                         dialog.selected = Selection::default();
                         // The rows are new: the thumbnails' positions are, too, on the next pass.
                         dialog.state.slots.clear();
                     }
                 }
                 Err(error) => {
-                    if search {
-                        dialog.state.tab_state_mut(tab).search_error = Some(error);
-                    } else {
-                        {
-                            let tab_state = dialog.state.tab_state_mut(tab);
-                            tab_state.page = AssetPage::default();
-                            tab_state.status = Status::Failed(error);
-                            tab_state.search_error = None;
-                        }
-                        if active {
-                            dialog.selected = Selection::default();
-                            dialog.state.slots.clear();
-                        }
+                    let tab_state = dialog.state.tab_state_mut(tab);
+                    tab_state.page = AssetPage::default();
+                    tab_state.status = Status::Failed(error);
+                    if active {
+                        dialog.selected = Selection::default();
+                        dialog.state.slots.clear();
                     }
                 }
             }
         }
     }
 
-    // Start the next request: the active tab's page turn or first page, else a page missing from
-    // the active tab's global search.
+    // Start the next listing request: the active tab's when it is loading and no request is in
+    // flight, else another loading tab so switching tabs still loads it.
     if app.davinci.listing_waiting.is_none() {
         let next = match app.framework.dialogs.get_mut::<DaVinciImport>() {
             Some(dialog) => {
-                let tab = dialog.state.tab;
-                let tab_state = dialog.state.tab_state_mut(tab);
-                if let Some(page) = tab_state.requested.take() {
-                    Some((tab, page, false))
-                } else if tab_state.status == Status::Ready && !tab_state.query.trim().is_empty() && tab_state.search_error.is_none() {
-                    tab_state.next_missing_page().map(|page| (tab, page, true))
+                let loading = |tab: Tab, state: &State| {
+                    let tab_state = state.tab_state(tab);
+                    tab_state.started && matches!(tab_state.status, Status::Loading)
+                };
+                let active = dialog.state.tab;
+                if loading(active, &dialog.state) {
+                    Some(active)
                 } else {
-                    None
+                    [Tab::Generated, Tab::BrandAssets].into_iter().find(|tab| loading(*tab, &dialog.state))
                 }
             }
             None => None,
         };
-        if let Some((tab, page, search)) = next {
-            app.davinci.listing_waiting = Some((tab, page, search));
+        if let Some(tab) = next {
+            app.davinci.listing_waiting = Some(tab);
             // A bare path: the reverse proxy picks the backend from the call's `X-Platform-Env`
             // header, which the web shell set from the page's `env` field.
-            match request(app, tab.list_path().to_owned(), Some(tab.body(page))) {
-                Some(rx) => app.davinci.listings.push((tab, page, search, rx)),
+            match request(app, tab.list_path().to_owned(), Some(tab.body())) {
+                Some(rx) => app.davinci.listings.push((tab, rx)),
                 None => {
                     app.davinci.listing_waiting = None;
                     if let Some(dialog) = app.framework.dialogs.get_mut::<DaVinciImport>() {
-                        let error = missing_platform().to_owned();
-                        if search {
-                            dialog.state.tab_state_mut(tab).search_error = Some(error);
-                        } else {
-                            let tab_state = dialog.state.tab_state_mut(tab);
-                            tab_state.page = AssetPage::default();
-                            tab_state.status = Status::Failed(error);
-                        }
+                        let tab_state = dialog.state.tab_state_mut(tab);
+                        tab_state.page = AssetPage::default();
+                        tab_state.status = Status::Failed(missing_platform().to_owned());
                     }
                 }
             }
