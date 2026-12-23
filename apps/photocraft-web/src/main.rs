@@ -15,10 +15,10 @@
 //! `?webgl` forces the WebGL2 backend instead of WebGPU; `?free-mb=N` pretends only N MiB can be
 //! allocated, so the memory gates and the low-memory warning can be seen without gigabytes of
 //! images (diagnostics only). `?env=dev|sit|uat|prd` and `?access_token=...` are the host
-//! platform's fields: the page reads them, and the web shell carries `env` on every API call as
-//! the `X-Platform-Env` header, which the reverse proxy reads to pick the backend. `?imageCode=...`
-//! downloads that image with `GET /api/aidraw/downloadImg?imageCode=...` at startup and opens it
-//! on the canvas.
+//! platform's fields: the page reads them, falling back to the platform's `localStorage` for the
+//! token, and the web shell carries `env` on every API call as the `X-Platform-Env` header, which
+//! the reverse proxy reads to pick the backend. `?imageCode=...` downloads that image with
+//! `GET /api/aidraw/downloadImg?imageCode=...` at startup and opens it on the canvas.
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 
@@ -50,6 +50,175 @@ fn platform_env(field: Option<&str>) -> Option<&'static str> {
         Some("prd") => Some("prd"),
         _ => None,
     }
+}
+
+/// Local-storage token keys in preference order when several exist, normalised to lowercase
+/// letters and digits (`access_token`, `accessToken` and `access-token` all name `accesstoken`).
+#[cfg(any(target_arch = "wasm32", test))]
+const STORAGE_TOKEN_KEYS: [&str; 3] = ["accesstoken", "authorization", "token"];
+
+/// How deep a stored JSON value is searched for a token before giving up.
+#[cfg(any(target_arch = "wasm32", test))]
+const MAX_TOKEN_JSON_DEPTH: u8 = 16;
+
+/// A storage key reduced to lowercase ASCII letters and digits, so separator and case variants of
+/// a token key compare equal.
+#[cfg(any(target_arch = "wasm32", test))]
+fn normalized_storage_key(key: &str) -> String {
+    key.trim().chars().filter(|c| c.is_ascii_alphanumeric()).map(|c| c.to_ascii_lowercase()).collect()
+}
+
+/// What a JSON field name means: `Some(true)` for an access-token field, `Some(false)` for the
+/// generic `token` field (accepted only in auth-related entries), `None` for anything else.
+#[cfg(any(target_arch = "wasm32", test))]
+fn token_field(key: &str) -> Option<bool> {
+    match normalized_storage_key(key).as_str() {
+        "accesstoken" | "authorization" => Some(true),
+        "token" => Some(false),
+        _ => None,
+    }
+}
+
+/// A key naming a different credential must never be read as the bearer access token.
+#[cfg(any(target_arch = "wasm32", test))]
+fn is_non_access_token_key(key: &str) -> bool {
+    let lower = key.to_ascii_lowercase();
+    ["refresh", "csrf", "xsrf"].iter().any(|part| lower.contains(part))
+}
+
+/// A token value stripped of surrounding whitespace, quotes and an optional `Bearer ` scheme.
+/// `None` when no token is left.
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn normalize_access_token(raw: &str) -> Option<String> {
+    let mut token = raw.trim().trim_matches(|c| c == '"' || c == '\'').trim();
+    if let Some((scheme, rest)) = token.split_once(|c: char| c.is_whitespace())
+        && scheme.eq_ignore_ascii_case("bearer")
+    {
+        token = rest.trim().trim_matches(|c| c == '"' || c == '\'').trim();
+    }
+    (!token.is_empty()).then(|| token.to_owned())
+}
+
+/// Reads a token from one stored value: a plain token, a JSON string, or a JSON object/array
+/// holding it in a recognised field (including nested state).
+#[cfg(any(target_arch = "wasm32", test))]
+fn token_from_storage_value(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let looks_json = trimmed.starts_with('{') || trimmed.starts_with('[') || trimmed.starts_with('"');
+    if looks_json && let Ok(value) = serde_json::from_str::<serde_json::Value>(trimmed) {
+        return token_from_json(&value, 0, true);
+    }
+    normalize_access_token(trimmed)
+}
+
+/// Finds a token in a JSON value. Explicit access-token fields win over nested containers; the
+/// generic `token` field is read only when `allow_generic` is set.
+#[cfg(any(target_arch = "wasm32", test))]
+fn token_from_json(value: &serde_json::Value, depth: u8, allow_generic: bool) -> Option<String> {
+    if depth > MAX_TOKEN_JSON_DEPTH {
+        return None;
+    }
+    match value {
+        serde_json::Value::String(text) => {
+            let trimmed = text.trim();
+            if trimmed.starts_with('{') || trimmed.starts_with('[') {
+                let nested = serde_json::from_str::<serde_json::Value>(trimmed).ok()?;
+                token_from_json(&nested, depth + 1, allow_generic)
+            } else {
+                normalize_access_token(trimmed)
+            }
+        }
+        serde_json::Value::Object(map) => {
+            for (key, found) in map {
+                if is_non_access_token_key(key) || token_field(key) != Some(true) {
+                    continue;
+                }
+                if let Some(token) = token_from_json(found, depth + 1, allow_generic) {
+                    return Some(token);
+                }
+            }
+            if allow_generic {
+                for (key, found) in map {
+                    if is_non_access_token_key(key) || token_field(key) != Some(false) {
+                        continue;
+                    }
+                    if let Some(token) = token_from_json(found, depth + 1, allow_generic) {
+                        return Some(token);
+                    }
+                }
+            }
+            for (key, found) in map {
+                if is_non_access_token_key(key) {
+                    continue;
+                }
+                if matches!(found, serde_json::Value::Object(_) | serde_json::Value::Array(_))
+                    && let Some(token) = token_from_json(found, depth + 1, allow_generic)
+                {
+                    return Some(token);
+                }
+            }
+            None
+        }
+        serde_json::Value::Array(items) => items.iter().find_map(|item| token_from_json(item, depth + 1, allow_generic)),
+        _ => None,
+    }
+}
+
+/// The bearer token in localStorage: exact token keys first, then token-named keys, then
+/// auth-related JSON entries, then any other JSON entry naming an explicit access-token field.
+/// Entries the editor itself owns are ignored.
+#[cfg(any(target_arch = "wasm32", test))]
+pub(crate) fn access_token_from_storage(entries: &[(String, String)]) -> Option<String> {
+    for wanted in STORAGE_TOKEN_KEYS {
+        for (key, raw) in entries {
+            if normalized_storage_key(key) == wanted
+                && let Some(token) = token_from_storage_value(raw)
+            {
+                return Some(token);
+            }
+        }
+    }
+    for (key, raw) in entries {
+        if !is_non_access_token_key(key)
+            && normalized_storage_key(key).ends_with("token")
+            && let Some(token) = token_from_storage_value(raw)
+        {
+            return Some(token);
+        }
+    }
+    for (key, raw) in entries {
+        if key.starts_with("image-editor.") || is_non_access_token_key(key) {
+            continue;
+        }
+        let lower = key.to_ascii_lowercase();
+        let auth_related = ["token", "auth", "user", "login", "session", "account", "credential"].iter().any(|part| lower.contains(part));
+        let trimmed = raw.trim();
+        if auth_related
+            && (trimmed.starts_with('{') || trimmed.starts_with('['))
+            && let Ok(value) = serde_json::from_str::<serde_json::Value>(trimmed)
+            && let Some(token) = token_from_json(&value, 0, true)
+        {
+            return Some(token);
+        }
+    }
+    for (key, raw) in entries {
+        if key.starts_with("image-editor.") {
+            continue;
+        }
+        let trimmed = raw.trim();
+        if !(trimmed.starts_with('{') || trimmed.starts_with('[')) {
+            continue;
+        }
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(trimmed)
+            && let Some(token) = token_from_json(&value, 0, false)
+        {
+            return Some(token);
+        }
+    }
+    None
 }
 
 /// A safe document name for an image downloaded from the page URL's `imageCode` field: ASCII
@@ -85,7 +254,61 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use crate::{media_path, platform_env, startup_image_name};
+    use crate::{access_token_from_storage, media_path, normalize_access_token, platform_env, startup_image_name};
+
+    fn entry(key: &str, value: &str) -> (String, String) {
+        (key.to_owned(), value.to_owned())
+    }
+
+    /// Token text from a URL field or storage value loses surrounding whitespace, quotes and an
+    /// optional Bearer scheme, while an empty value never becomes a token.
+    #[test]
+    fn a_token_value_is_normalized_before_it_is_sent() {
+        assert_eq!(normalize_access_token("  abc.def  ").as_deref(), Some("abc.def"));
+        assert_eq!(normalize_access_token("\"abc.def\"").as_deref(), Some("abc.def"));
+        assert_eq!(normalize_access_token("Bearer abc.def").as_deref(), Some("abc.def"));
+        assert_eq!(normalize_access_token("\"bearer   abc.def\"").as_deref(), Some("abc.def"));
+        assert_eq!(normalize_access_token("   "), None);
+        assert_eq!(normalize_access_token("\"\""), None);
+    }
+
+    /// The host platform stores its login token in localStorage under `accessToken` (or a
+    /// separator variant), and it wins over a generic `token` key.
+    #[test]
+    fn the_platform_access_token_is_read_from_local_storage() {
+        let entries = vec![
+            entry("image-editor.preferences", r#"{"token":"wrong"}"#),
+            entry("token", "generic-token"),
+            entry("accessToken", "\"Bearer stored-token\""),
+        ];
+        assert_eq!(access_token_from_storage(&entries).as_deref(), Some("stored-token"));
+    }
+
+    /// Some platform builds keep the token nested in their user/auth state object; the reader
+    /// finds it there too, including explicit access-token fields in otherwise opaque JSON state.
+    #[test]
+    fn a_nested_platform_token_is_found() {
+        let user_state = vec![entry("userInfo", r#"{"name":"Ada","data":{"accessToken":"nested-token"}}"#)];
+        assert_eq!(access_token_from_storage(&user_state).as_deref(), Some("nested-token"));
+
+        let persist_state = vec![entry("persist:root", r#"{"state":{"auth":{"access_token":"persisted-token"}}}"#)];
+        assert_eq!(access_token_from_storage(&persist_state).as_deref(), Some("persisted-token"));
+    }
+
+    /// Refresh/CSRF tokens, ordinary user fields and the editor's own data are not bearer tokens.
+    #[test]
+    fn unrelated_storage_values_are_not_read_as_the_access_token() {
+        for entries in [
+            Vec::new(),
+            vec![entry("userName", "Ada")],
+            vec![entry("refresh_token", "refresh-value")],
+            vec![entry("authState", r#"{"refresh_token":"refresh-value","csrfToken":"csrf-value"}"#)],
+            vec![entry("access_token", "   ")],
+            vec![entry("image-editor.preferences", r#"{"access_token":"editor-data"}"#)],
+        ] {
+            assert_eq!(access_token_from_storage(&entries), None, "{entries:?}");
+        }
+    }
 
     /// The page URL's `env` field names the platform API backend. Anything else is no choice:
     /// the reverse proxy keeps its `prd` default, so a stray value never switches environments.

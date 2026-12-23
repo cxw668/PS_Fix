@@ -13,7 +13,8 @@
 // Needs Node 18 or newer (global fetch). No npm packages.
 //
 // URL fields, as in NGINX:
-//   /?env=dev|sit|uat|prd&access_token=...   selects the API backend; the app reads both.
+//   /?env=dev|sit|uat|prd&access_token=...   selects the API backend; the app reads both and
+//                                             falls back to localStorage for access_token.
 //   /api/... with X-Platform-Env: dev         proxies to that backend, Host and SNI included;
 //   (the query `env` form still names a backend, for older callers).
 //   /medagen/...                              the generated images' media path, on the same backend

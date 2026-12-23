@@ -7,10 +7,11 @@
 //! not page through results. Both calls go to the site's own origin as bare paths with no query
 //! field: the reverse proxy picks the backend host from the call's `X-Platform-Env` header, which
 //! the web shell sets from the page URL's `env` field (`dev`, `sit`, `uat` or `prd`). The page's
-//! `access_token` travels as `Authorization: Bearer …`.
+//! `access_token` (from its URL, or the host platform's `localStorage`) travels as
+//! `Authorization: Bearer …`.
 //!
-//! Only the browser build can do this: the platform API and the token come from the page. On the
-//! desktop the menu item reports that instead of opening an empty gallery.
+//! Only the browser build can do this: the platform API and the token come from the page and its
+//! storage. On the desktop the menu item reports that instead of opening an empty gallery.
 //!
 //! The search narrows the current tab's listing by title or prompt.
 //!

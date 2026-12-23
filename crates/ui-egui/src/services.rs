@@ -656,12 +656,10 @@ pub struct Services {
     /// import is `GET /api/aidraw/downloadImg?imageCode=…` with the record's code. Both are
     /// paths on the site's own origin, where the reverse proxy forwards each call to the backend
     /// chosen from the call's `X-Platform-Env` header (the web shell sets it from the page URL's
-    /// `env` field).
+    /// `env` field). On that origin the web shell also sends the page's access token, from the
+    /// page URL or the host platform's `localStorage`, as `Authorization: Bearer …`.
     #[cfg(target_arch = "wasm32")]
     pub platform_api: Option<PlatformApiFn>,
-    /// Access token from the page URL query string (web only), sent as `Authorization: Bearer …`.
-    #[cfg(target_arch = "wasm32")]
-    pub access_token: Option<String>,
     /// Load/save the bounded deterministic GPU compositor failure memo (native only).
     pub load_gpu_memo: Option<LoadTextFn>,
     pub save_gpu_memo: Option<SaveTextFn>,

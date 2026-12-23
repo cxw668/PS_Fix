@@ -66,6 +66,9 @@ The included NGINX configuration also reverse-proxies `/api/` to a backend chose
 The web app reads the `env` field from its own URL (for example the page opened as
 `/?env=dev`) and carries it on every API call as the `X-Platform-Env` header, e.g.
 `fetch('/api/users', {headers: {'X-Platform-Env': 'dev'}})`, so the call itself is a bare path.
+It sends the page's `access_token` as `Authorization: Bearer …`, reading `?access_token=...`
+from its URL first and otherwise falling back to the host platform's `localStorage`
+(`accessToken`, `access_token`, `Authorization`, or nested auth/user state) on the same origin.
 NGINX then proxies `/api/users` to `https://mediagen-dev2.aiaazure.biz/api/users` with the proper
 `Host` header, SNI and CORS headers for any origin. Missing, empty or unknown values select the
 `prd` backend. POST bodies, other methods, statuses and headers pass through unchanged; the

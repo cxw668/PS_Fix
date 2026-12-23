@@ -333,15 +333,28 @@ fn query() -> String {
     web_sys::window().and_then(|w| w.location().search().ok()).unwrap_or_default()
 }
 
-/// The page URL's query fields. The page is opened by the host platform with `access_token`
-/// and `env` added, so both are read here rather than configured.
+/// The page URL's query fields. The host platform opens the page with `env` and, when it uses
+/// the URL form, `access_token`; the token falls back to the platform's storage in
+/// [`access_token`].
 fn query_params() -> Option<web_sys::UrlSearchParams> {
     web_sys::UrlSearchParams::new_with_str(&query()).ok()
 }
 
-/// Extract `access_token` from the page URL query string.
+/// The bearer token: the page URL's `access_token` field when present, else the host platform's
+/// `localStorage` (`accessToken` / `access_token`, or its auth/user state).
 fn access_token() -> Option<String> {
-    query_params()?.get("access_token")
+    if let Some(token) = query_params().and_then(|params| params.get("access_token")).and_then(|raw| crate::normalize_access_token(&raw)) {
+        return Some(token);
+    }
+    let storage = local_storage()?;
+    let count = storage.length().ok()?;
+    let mut entries = Vec::new();
+    for index in 0..count {
+        let Ok(Some(key)) = storage.key(index) else { continue };
+        let Ok(Some(raw)) = storage.get_item(&key) else { continue };
+        entries.push((key, raw));
+    }
+    crate::access_token_from_storage(&entries)
 }
 
 /// The page URL's `imageCode` query field, if any: the web shell downloads that image with the
@@ -373,8 +386,8 @@ fn start_startup_import(app: &mut PhotocraftApp) -> Option<StartupImport> {
 /// One platform API call: `POST` `url` with the JSON `body`, or `GET` it with no body. `url` is
 /// a path on the site's own origin: the listing's bare `/api/generated` path, or an import's
 /// `/api/aidraw/downloadImg?imageCode=…`. On the site's own origin the page's `access_token`
-/// travels as `Authorization: Bearer …` and the `env` field as `X-Platform-Env`, which the
-/// proxy forwards to the backend the header selects.
+/// (from its URL or localStorage) travels as `Authorization: Bearer …` and the `env` field as
+/// `X-Platform-Env`, which the proxy forwards to the backend the header selects.
 ///
 /// An absolute URL on the platform (a generated image on its APIM host) can still be passed: its
 /// answers a fetch cannot read (it sends no CORS headers), so the web shell requests its
@@ -386,6 +399,9 @@ fn platform_call(mut request: photocraft_ui_egui::PlatformRequest, reply: photoc
         request.url = path;
     }
     let token = access_token();
+    if token.is_none() && request.url.starts_with('/') {
+        log::warn!("platform request has no access token in the page URL or localStorage; relying on cookies only");
+    }
     wasm_bindgen_futures::spawn_local(async move {
         let js = |e: wasm_bindgen::JsValue| format!("{e:?}");
         let answer = async {
@@ -1181,8 +1197,6 @@ fn services(inbox: Inbox, place_inbox: PlaceInbox, cursor_pos: photocraft_ui_egu
         shader_compiler: None,
         #[cfg(target_arch = "wasm32")]
         platform_api: Some(Box::new(platform_call)),
-        #[cfg(target_arch = "wasm32")]
-        access_token: access_token(),
         ..Default::default()
     }
 }
